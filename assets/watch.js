@@ -46,6 +46,7 @@
 
   let minuteTimer = null;
   let viewIndex = 0;
+  let weekKey = null;
   let dayKey = null;
   // 日历停在哪个月；点「回今天」就把它拉回本月
   let calCursor = (() => {
@@ -218,8 +219,9 @@
 
     buildAgenda(courses, nowMinutes, true);
     if (viewIndex === 2) {
-      if (dayKey) renderWeekOf(dayKey);
-      else renderCalendar();
+      if (weekKey == null) renderCalendar();
+      else if (dayKey) renderDay(dayKey);
+      else renderWeek(weekKey);
     }
   }
 
@@ -257,36 +259,66 @@
     calGrid.innerHTML = cells.join("");
   }
 
-  /** 点某一天：把它所在的一整周列出来，七天连在一起看。 */
-  function renderWeekOf(key) {
+  /** 点日历某一天：先把这一周的周一到周日列出来，一行一天。 */
+  function renderWeek(key) {
     const date = J.parseDateKey(key);
     const monday = J.startOfWeek(date);
     const sunday = J.addDays(monday, 6);
     const today = J.atMidnight(new Date());
+    const week = J.getWeekNumber(date);
+    const parity = J.getWeekParity(date);
     dayTitle.textContent = `${monday.getMonth() + 1}/${monday.getDate()} – ${sunday.getMonth() + 1}/${sunday.getDate()}`;
+    dayBack.setAttribute("aria-label", "返回日历");
 
     const parts = [];
+    if (week > 0) {
+      parts.push(`<div class="watch-day-group">第 ${week} 周${parity ? ` · ${parity}` : ""}</div>`);
+    }
     for (let index = 0; index < 7; index += 1) {
       const day = J.addDays(monday, index);
       const courses = J.getCoursesForDate(day);
       const isToday = J.sameDate(day, today);
+      const isPicked = J.sameDate(day, date);
+      const classes = ["watch-week-row"];
+      if (isToday) classes.push("is-today");
+      if (isPicked) classes.push("is-picked");
       parts.push(
-        `<div class="watch-day-group${isToday ? " is-today" : ""}">周${J.weekdayCN(day, true)} ${day.getMonth() + 1}/${day.getDate()} · ${
-          courses.length ? `${courses.length} 节` : "无课"
-        }</div>`
+        `<button class="${classes.join(" ")}" type="button" data-week-day="${J.dateKey(day)}">
+              <span>周${J.weekdayCN(day, true)}${isToday ? " · 今天" : ""}</span>
+              <span class="watch-week-count">${day.getMonth() + 1}/${day.getDate()} · ${
+                courses.length ? `${courses.length} 节` : "无课"
+              }</span>
+            </button>`
       );
-      courses.forEach((course) => {
-        parts.push(`<div class="watch-day-row">
-              <span class="watch-day-time">${course.start}</span>
-              <span class="watch-day-name">${escapeHTML(course.name)}</span>
-            </div>`);
-      });
     }
     dayRows.innerHTML = parts.join("");
   }
 
+  /** 周视图里再点一天：只看那一天的课。 */
+  function renderDay(key) {
+    const date = J.parseDateKey(key);
+    const courses = J.getCoursesForDate(date);
+    const week = J.getWeekNumber(date);
+    const parity = J.getWeekParity(date);
+    dayTitle.textContent = `周${J.weekdayCN(date, true)} ${date.getMonth() + 1}/${date.getDate()}`;
+    dayBack.setAttribute("aria-label", "返回本周");
+
+    const parts = [
+      `<div class="watch-day-group">${
+        week > 0 ? `第 ${week} 周${parity ? ` · ${parity}` : ""} · ` : ""
+      }${courses.length ? `${courses.length} 节` : "无课"}</div>`,
+    ];
+    courses.forEach((course) => {
+      parts.push(`<div class="watch-day-row">
+            <span class="watch-day-time">${course.start}</span>
+            <span class="watch-day-name">${escapeHTML(course.name)}</span>
+          </div>`);
+    });
+    dayRows.innerHTML = parts.join("");
+  }
+
   function applyView() {
-    const inDay = viewIndex === 2 && dayKey != null;
+    const inDay = viewIndex === 2 && weekKey != null;
     watchFace.classList.toggle("is-agenda", viewIndex === 1);
     watchFace.classList.toggle("is-cal", viewIndex === 2 && !inDay);
     watchFace.classList.toggle("is-day", inDay);
@@ -306,7 +338,8 @@
     refresh();
     if (viewIndex === 2) {
       if (inDay) {
-        renderWeekOf(dayKey);
+        if (dayKey) renderDay(dayKey);
+        else renderWeek(weekKey);
         setArc(0, false);
       } else {
         renderCalendar();
@@ -316,7 +349,16 @@
 
   function setView(next) {
     viewIndex = ((next % 4) + 4) % 4;
-    if (viewIndex !== 2) dayKey = null;
+    if (viewIndex !== 2) {
+      weekKey = null;
+      dayKey = null;
+    }
+    applyView();
+  }
+
+  function openWeek(key) {
+    weekKey = key;
+    dayKey = null;
     applyView();
   }
 
@@ -368,7 +410,7 @@
       const cell = event.target.closest("[data-cal-day]");
       if (!cell) return;
       event.stopPropagation();
-      openDay(cell.dataset.calDay);
+      openWeek(cell.dataset.calDay);
     });
 
     calPrev.addEventListener("click", (event) => {
@@ -385,8 +427,17 @@
 
     dayBack.addEventListener("click", (event) => {
       event.stopPropagation();
-      dayKey = null;
+      if (dayKey) dayKey = null;
+      else weekKey = null;
       applyView();
+    });
+
+    // 周视图里点一行 → 看那一天；再点返回回到周
+    dayRows.addEventListener("click", (event) => {
+      const row = event.target.closest("[data-week-day]");
+      if (!row) return;
+      event.stopPropagation();
+      openDay(row.dataset.weekDay);
     });
 
     watchFace.addEventListener("click", cycleView);

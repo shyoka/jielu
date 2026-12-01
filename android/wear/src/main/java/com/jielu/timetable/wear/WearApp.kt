@@ -51,7 +51,8 @@ import com.jielu.timetable.wear.ui.SettingsDetailScreen
 import com.jielu.timetable.wear.ui.SettingsRoute
 import com.jielu.timetable.wear.ui.SettingsScreen
 import com.jielu.timetable.wear.ui.StackLayer
-import com.jielu.timetable.wear.ui.WeekOfDateScreen
+import com.jielu.timetable.wear.ui.DayScreen
+import com.jielu.timetable.wear.ui.WeekScreen
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -66,6 +67,7 @@ private const val PAGE_COUNT = 4
 private sealed interface OverlayScreen {
     data class Setting(val route: SettingsRoute) : OverlayScreen
     data class Week(val date: LocalDate) : OverlayScreen
+    data class Day(val date: LocalDate) : OverlayScreen
     data class Lesson(val course: Course) : OverlayScreen
 }
 
@@ -198,7 +200,13 @@ fun WearApp() {
                             onBack = back,
                             onExit = exit
                         )
-                        is OverlayScreen.Week -> WeekOfDateScreen(
+                        is OverlayScreen.Week -> WeekScreen(
+                            data = data,
+                            date = screen.date,
+                            onPickDay = { overlay.add(OverlayScreen.Day(it)) },
+                            onBack = back
+                        )
+                        is OverlayScreen.Day -> DayScreen(
                             data = data,
                             date = screen.date,
                             onPickCourse = { overlay.add(OverlayScreen.Lesson(it)) },

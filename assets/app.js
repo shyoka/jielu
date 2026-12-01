@@ -276,8 +276,8 @@
     license: "MIT",
     // 手表包单独发在 wear-* 的 tag 下。用 latest 会落到最近一次发布（多半是手机版），
     // 所以这里钉住手表自己的那一版；手表发新版时改这一行。
-    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.7.0",
-    version: "1.7.0"
+    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.7.1",
+    version: "1.7.1"
   };
 
   function openExternal(url) {

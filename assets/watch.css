@@ -573,7 +573,7 @@ body {
 
 .watch-day {
   /* 周视图标题要躲开顶部那行日期 */
-  padding: 3cqw 0 0;
+  padding: 2.4cqw 0 0;
 }
 
 /* 进了周视图就不再显示翻页圆点，和真机的覆盖层一致 */
@@ -719,8 +719,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 2cqw;
-  min-height: 8.4cqw;
-  padding: 0.6cqw 2.6cqw;
+  min-height: 6.4cqw;
+  padding: 0.3cqw 2.4cqw;
   border: 0;
   border-radius: 3.2cqw;
   background: transparent;
@@ -743,6 +743,18 @@ body {
 
 .watch-week-row.is-today .watch-week-count {
   color: color-mix(in srgb, var(--primary) 72%, transparent);
+}
+
+/* 从日历点进来的那一天：整行填主色，一眼看到自己选的是哪格 */
+.watch-week-row.is-picked,
+.watch-week-row.is-picked.is-today {
+  background: var(--primary);
+  color: #16110f;
+}
+
+.watch-week-row.is-picked .watch-week-count,
+.watch-week-row.is-picked.is-today .watch-week-count {
+  color: rgba(22, 17, 15, 0.62);
 }
 
 .watch-day-head {
@@ -770,7 +782,7 @@ body {
   min-height: 0;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 0.8cqw;
+  gap: 0.4cqw;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -780,7 +792,7 @@ body {
 }
 
 .watch-day-group {
-  padding: 1.4cqw 2.2cqw 0.3cqw;
+  padding: 0.8cqw 2.2cqw 0.2cqw;
   color: rgba(245, 238, 232, 0.38);
   font-size: 2.2cqw;
   font-weight: 600;
