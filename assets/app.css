@@ -4586,3 +4586,21 @@ a.maker-person:hover .maker-name {
     animation-duration: 2.4s;
   }
 }
+
+/* ---------- 节次起止 ---------- */
+
+.period-pick {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.period-pick select {
+  flex: 1;
+  min-width: 0;
+}
+
+.period-sep {
+  color: var(--on-surface-variant);
+  font-size: 11px;
+}

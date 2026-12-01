@@ -560,9 +560,9 @@ body {
   letter-spacing: 0.01em;
 }
 
-/* ---------- 本周与日详情（第三页） ---------- */
+/* ---------- 日历与一周课程（第三页） ---------- */
 
-.watch-week,
+.watch-cal,
 .watch-day {
   display: none;
   flex: 1;
@@ -571,19 +571,123 @@ body {
   padding: 0.5cqw 0 0;
 }
 
-.watch.is-week .watch-now,
-.watch.is-week .watch-bottom,
+.watch-day {
+  /* 周视图标题要躲开顶部那行日期 */
+  padding: 3cqw 0 0;
+}
+
+/* 进了周视图就不再显示翻页圆点，和真机的覆盖层一致 */
+.watch.is-day .watch-dots {
+  opacity: 0;
+}
+
+.watch.is-cal .watch-now,
+.watch.is-cal .watch-bottom,
 .watch.is-day .watch-now,
 .watch.is-day .watch-bottom {
   display: none;
 }
 
-.watch.is-week .watch-week,
+.watch.is-cal .watch-cal,
 .watch.is-day .watch-day {
   display: flex;
 }
 
-.watch-week-head,
+.watch-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 1.6cqw;
+  padding: 0 0.6cqw 1.2cqw;
+}
+
+.watch-cal-step {
+  display: grid;
+  place-items: center;
+  width: 7cqw;
+  height: 7cqw;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(245, 238, 232, 0.8);
+  font-size: 4.2cqw;
+  line-height: 1;
+}
+
+.watch-cal-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2cqw;
+}
+
+.watch-cal-title b {
+  color: rgba(245, 238, 232, 0.92);
+  font-size: 3.4cqw;
+  font-weight: 620;
+  letter-spacing: 0.01em;
+}
+
+.watch-cal-title span {
+  color: rgba(245, 238, 232, 0.40);
+  font-size: 2.3cqw;
+  font-weight: 520;
+}
+
+.watch-cal-heads,
+.watch-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  flex: none;
+}
+
+.watch-cal-heads {
+  padding-bottom: 0.6cqw;
+  color: rgba(245, 238, 232, 0.34);
+  font-size: 2.2cqw;
+  font-weight: 560;
+  text-align: center;
+}
+
+.watch-cal-grid {
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: 1fr;
+  gap: 0.2cqw;
+}
+
+.watch-cal-cell {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 2.4cqw;
+  background: transparent;
+  color: rgba(245, 238, 232, 0.82);
+  font: inherit;
+  font-size: 2.5cqw;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+.watch-cal-cell.is-out {
+  color: rgba(245, 238, 232, 0.22);
+}
+
+.watch-cal-cell.has-course {
+  color: var(--primary);
+  font-weight: 680;
+}
+
+.watch-cal-cell.is-today {
+  background: var(--primary);
+  color: #16110f;
+  font-weight: 700;
+}
+
 .watch-day-head {
   display: flex;
   align-items: center;
@@ -665,9 +769,26 @@ body {
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.8cqw;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.watch-day-rows::-webkit-scrollbar {
+  display: none;
+}
+
+.watch-day-group {
+  padding: 1.4cqw 2.2cqw 0.3cqw;
+  color: rgba(245, 238, 232, 0.38);
+  font-size: 2.2cqw;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.watch-day-group.is-today {
+  color: var(--primary);
 }
 
 .watch-day-row {
@@ -675,9 +796,9 @@ body {
   grid-template-columns: 12cqw minmax(0, 1fr);
   align-items: center;
   gap: 2.2cqw;
-  min-height: 8.6cqw;
-  padding: 0.8cqw 2.2cqw;
-  border-radius: 3.3cqw;
+  min-height: 6.4cqw;
+  padding: 0.4cqw 2.2cqw;
+  border-radius: 3cqw;
   color: rgba(245, 238, 232, 0.8);
 }
 

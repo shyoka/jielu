@@ -276,8 +276,8 @@
     license: "MIT",
     // 手表包单独发在 wear-* 的 tag 下。用 latest 会落到最近一次发布（多半是手机版），
     // 所以这里钉住手表自己的那一版；手表发新版时改这一行。
-    wearRelease: "https://github.com/shyoka/jielu/releases/tag/wear-v1.6.0",
-    version: "1.6.1"
+    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.7.0",
+    version: "1.7.0"
   };
 
   function openExternal(url) {
@@ -1037,51 +1037,45 @@
     return html;
   }
 
-  function periodOptionsHTML(course) {
-    const periods = J.getPeriods();
-    const groups = [];
-    for (let index = 0; index < periods.length; index += 2) {
-      const startIndex = index + 1;
-      const endIndex = Math.min(index + 2, periods.length);
-      groups.push({
-        start: startIndex,
-        end: endIndex,
-        clock: `${periods[index].start}–${periods[endIndex - 1].end}`
-      });
-    }
-    if (course && course.periodStart) {
-      const exists = groups.some(
-        (group) => group.start === course.periodStart && group.end === course.periodEnd
-      );
-      if (!exists) {
-        const first = periods[course.periodStart - 1];
-        const last = periods[course.periodEnd - 1];
-        if (first && last) {
-          groups.unshift({
-            start: course.periodStart,
-            end: course.periodEnd,
-            clock: `${first.start}–${last.end}`
-          });
-        }
-      }
-    }
-    const options = [`<option value="">自定义时间</option>`].concat(
-      groups.map((group) => {
-        const label =
-          group.start === group.end
-            ? `第 ${group.start} 节`
-            : `第 ${group.start}–${group.end} 节`;
-        const selected =
-          course &&
-          course.periodStart === group.start &&
-          course.periodEnd === group.end
-            ? " selected"
-            : "";
-        return `<option value="${group.start}-${group.end}"${selected}>${label} · ${group.clock}</option>`;
-      })
-    );
-    return options.join("");
+/**
+ * 节次选择拆成「起始」「结束」两个下拉。
+ *
+ * 原先按两节一组硬分（1–2、3–4……），一节早读、三节连堂这种就选不出来。
+ * 现在起止各选各的：起始列全部节次，结束按起始联动、不会早于起始。
+ */
+function periodStartOptionsHTML(course) {
+  const periods = J.getPeriods();
+  const current = course && course.periodStart ? course.periodStart : 0;
+  let html = `<option value="">起始节</option>`;
+  periods.forEach((period, index) => {
+    const n = index + 1;
+    html += `<option value="${n}"${n === current ? " selected" : ""}>第 ${n} 节 · ${period.start}</option>`;
+  });
+  return html;
+}
+
+function periodEndOptionsHTML(startIndex, selected) {
+  // 没选起始节时结束节没有意义，只留一句提示，避免选了个寂寞
+  if (!Number(startIndex)) return `<option value="">先选起始节</option>`;
+  const periods = J.getPeriods();
+  const from = Math.max(1, Number(startIndex) || 1);
+  let html = `<option value="">结束节</option>`;
+  for (let n = from; n <= periods.length; n += 1) {
+    html += `<option value="${n}"${n === selected ? " selected" : ""}>第 ${n} 节 · ${periods[n - 1].end}</option>`;
   }
+  return html;
+}
+
+/** 选了起止节次，就把对应的上下课时间填进上面的输入框。 */
+function applyPeriodSelection(form, startIndex, endIndex) {
+  if (!form || !startIndex) return;
+  const periods = J.getPeriods();
+  const first = periods[startIndex - 1];
+  const last = periods[Math.max(startIndex, Number(endIndex) || startIndex) - 1];
+  if (!first || !last) return;
+  form.querySelector('input[name="start"]').value = first.start;
+  form.querySelector('input[name="end"]').value = last.end;
+}
 
   function openCourseEditor(course, presetDate) {
     const term = J.getTerm();
@@ -1127,10 +1121,14 @@
           </label>
         </div>
 
-        <label class="field">
-          <span class="field-label">按节次填写 <small>会覆盖上面的时间</small></span>
-          <select class="text-input select-input" name="period" id="coursePeriod">${periodOptionsHTML(course)}</select>
-        </label>
+        <div class="field">
+          <span class="field-label">按节次填写 <small>选完会覆盖上面的时间</small></span>
+          <div class="period-pick">
+            <select class="text-input select-input" name="periodStart" id="coursePeriodStart" aria-label="起始节">${periodStartOptionsHTML(course)}</select>
+            <span class="period-sep">–</span>
+            <select class="text-input select-input" name="periodEnd" id="coursePeriodEnd" aria-label="结束节">${periodEndOptionsHTML(course ? course.periodStart : 0, course ? course.periodEnd : 0)}</select>
+          </div>
+        </div>
 
         <div class="field-row">
           <label class="field">
@@ -1214,7 +1212,8 @@
     const end = String(data.get("end") || "");
     const weekStart = Number(data.get("weekStart"));
     const weekEnd = Number(data.get("weekEnd"));
-    const period = String(data.get("period") || "");
+    const startPeriod = Number(data.get("periodStart")) || 0;
+    const endPeriod = Number(data.get("periodEnd")) || 0;
 
     if (!name) {
       fail("先给课程起个名字吧。");
@@ -1235,15 +1234,15 @@
 
     let periodStart = null;
     let periodEnd = null;
-    if (period) {
-      const parts = period.split("-").map(Number);
+    if (startPeriod) {
       const periods = J.getPeriods();
-      const first = periods[parts[0] - 1];
-      const last = periods[parts[1] - 1];
+      const lastIndex = Math.max(startPeriod, endPeriod || startPeriod);
+      const first = periods[startPeriod - 1];
+      const last = periods[lastIndex - 1];
       // 只有时间与节次表完全一致时才保留节次绑定，避免手动改时间后仍显示旧节次
       if (first && last && first.start === start && last.end === end) {
-        periodStart = parts[0];
-        periodEnd = parts[1];
+        periodStart = startPeriod;
+        periodEnd = lastIndex;
       }
     }
 
@@ -2404,26 +2403,44 @@
 
     sheetBody.addEventListener("change", (event) => {
       const target = event.target;
-      if (target.id === "coursePeriod") {
-        const value = target.value;
+      if (target.id === "coursePeriodStart") {
         const form = target.closest("form");
-        if (value && form) {
-          const parts = value.split("-").map(Number);
-          const periods = J.getPeriods();
-          const startPeriod = periods[parts[0] - 1];
-          const endPeriod = periods[parts[1] - 1];
-          if (startPeriod && endPeriod) {
-            form.querySelector('input[name="start"]').value = startPeriod.start;
-            form.querySelector('input[name="end"]').value = endPeriod.end;
-          }
+        const startIndex = Number(target.value) || 0;
+        const endSelect = form ? form.querySelector("#coursePeriodEnd") : null;
+        if (!form || !endSelect) return;
+        if (!startIndex) {
+          // 回到「自定义」：结束节也清空，时间交给上面的输入框
+          endSelect.innerHTML = periodEndOptionsHTML(0, 0);
+          endSelect.value = "";
+          return;
         }
+        const keep = Math.max(Number(endSelect.value) || startIndex, startIndex);
+        endSelect.innerHTML = periodEndOptionsHTML(startIndex, keep);
+        endSelect.value = String(keep);
+        applyPeriodSelection(form, startIndex, keep);
+        return;
+      }
+
+      if (target.id === "coursePeriodEnd") {
+        const form = target.closest("form");
+        if (!form) return;
+        const startSelect = form.querySelector("#coursePeriodStart");
+        const startIndex = Number(startSelect ? startSelect.value : 0) || 0;
+        applyPeriodSelection(form, startIndex, Number(target.value) || 0);
         return;
       }
 
       if (target.name === "start" || target.name === "end") {
+        // 手动改了时间就不再是某一节，两个下拉都退回「自定义」
         const form = target.closest("form");
-        const periodSelect = form ? form.querySelector("#coursePeriod") : null;
-        if (periodSelect) periodSelect.value = "";
+        if (!form) return;
+        const startSelect = form.querySelector("#coursePeriodStart");
+        const endSelect = form.querySelector("#coursePeriodEnd");
+        if (startSelect) startSelect.value = "";
+        if (endSelect) {
+          endSelect.innerHTML = periodEndOptionsHTML(0, 0);
+          endSelect.value = "";
+        }
         return;
       }
 

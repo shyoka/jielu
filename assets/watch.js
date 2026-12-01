@@ -26,9 +26,12 @@
   const agendaView = $("#agendaView");
   const nowView = $("#nowView");
   const settingsView = $("#settingsView");
-  const weekView = $("#weekView");
-  const weekRows = $("#weekRows");
-  const weekMeta = $("#weekMeta");
+  const calView = $("#calView");
+  const calGrid = $("#calGrid");
+  const calMonth = $("#calMonth");
+  const calMeta = $("#calMeta");
+  const calPrev = $("#calPrev");
+  const calNext = $("#calNext");
   const dayView = $("#dayView");
   const dayRows = $("#dayRows");
   const dayTitle = $("#dayTitle");
@@ -39,11 +42,16 @@
   const dots = Array.from(document.querySelectorAll(".watch-dots i"));
 
   const PALETTE_NAMES = { clay: "陶土", moss: "苔绿", iris: "鸢尾", tide: "潮汐" };
-  const VIEW_LABELS = ["轻触查看今日安排", "轻触查看本周", "轻触查看设置", "轻触返回此刻"];
+  const VIEW_LABELS = ["轻触查看今日安排", "轻触查看月历", "轻触查看设置", "轻触返回此刻"];
 
   let minuteTimer = null;
   let viewIndex = 0;
   let dayKey = null;
+  // 日历停在哪个月；点「回今天」就把它拉回本月
+  let calCursor = (() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  })();
 
   function escapeHTML(value) {
     return String(value)
@@ -210,61 +218,83 @@
 
     buildAgenda(courses, nowMinutes, true);
     if (viewIndex === 2) {
-      if (dayKey) renderDay(dayKey);
-      else renderWeek();
+      if (dayKey) renderWeekOf(dayKey);
+      else renderCalendar();
     }
   }
 
-  function renderWeek() {
+  /** 月历：周一开头，首尾补上邻月的日期，保证每行七天。 */
+  function renderCalendar() {
     const today = J.atMidnight(new Date());
-    const dates = J.getWeekDates(today);
+    const year = calCursor.getFullYear();
+    const month = calCursor.getMonth();
     const week = J.getWeekNumber(today);
     const parity = J.getWeekParity(today);
-    weekMeta.textContent = week > 0 ? `第 ${week} 周${parity ? ` · ${parity}` : ""}` : "假期";
+    calMonth.textContent = `${month + 1} 月`;
+    calMeta.textContent =
+      String(year) + (week > 0 ? ` · 第 ${week} 周${parity ? ` · ${parity}` : ""}` : "");
 
-    weekRows.innerHTML = dates
-      .map((date) => {
-        const courses = J.getCoursesForDate(date);
-        const isToday = J.sameDate(date, today);
-        return `<button class="watch-week-row${isToday ? " is-today" : ""}" type="button" data-week-day="${J.dateKey(date)}">
-          <span class="watch-week-name">${isToday ? "今天 · " : ""}周${J.weekdayCN(date, true)}</span>
-          <span class="watch-week-count">${courses.length ? `${courses.length} 节` : "无课"}</span>
-        </button>`;
-      })
-      .join("");
+    const first = new Date(year, month, 1);
+    const leading = (first.getDay() + 6) % 7;
+    const start = J.addDays(first, -leading);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const total = Math.ceil((leading + daysInMonth) / 7) * 7;
+
+    const cells = [];
+    for (let index = 0; index < total; index += 1) {
+      const date = J.addDays(start, index);
+      const inMonth = date.getMonth() === month;
+      const isToday = J.sameDate(date, today);
+      const hasCourse = inMonth && J.getCoursesForDate(date).length > 0;
+      const classes = ["watch-cal-cell"];
+      if (!inMonth) classes.push("is-out");
+      if (isToday) classes.push("is-today");
+      else if (hasCourse) classes.push("has-course");
+      cells.push(
+        `<button class="${classes.join(" ")}" type="button" data-cal-day="${J.dateKey(date)}">${date.getDate()}</button>`
+      );
+    }
+    calGrid.innerHTML = cells.join("");
   }
 
-  function renderDay(key) {
+  /** 点某一天：把它所在的一整周列出来，七天连在一起看。 */
+  function renderWeekOf(key) {
     const date = J.parseDateKey(key);
-    const courses = J.getCoursesForDate(date);
-    const week = J.getWeekNumber(date);
-    const parity = J.getWeekParity(date);
-    dayTitle.textContent = `${date.getMonth() + 1}/${date.getDate()} · 周${J.weekdayCN(date, true)}`;
-    dayRows.innerHTML = courses.length
-      ? courses
-          .map(
-            (course) => `<div class="watch-day-row">
+    const monday = J.startOfWeek(date);
+    const sunday = J.addDays(monday, 6);
+    const today = J.atMidnight(new Date());
+    dayTitle.textContent = `${monday.getMonth() + 1}/${monday.getDate()} – ${sunday.getMonth() + 1}/${sunday.getDate()}`;
+
+    const parts = [];
+    for (let index = 0; index < 7; index += 1) {
+      const day = J.addDays(monday, index);
+      const courses = J.getCoursesForDate(day);
+      const isToday = J.sameDate(day, today);
+      parts.push(
+        `<div class="watch-day-group${isToday ? " is-today" : ""}">周${J.weekdayCN(day, true)} ${day.getMonth() + 1}/${day.getDate()} · ${
+          courses.length ? `${courses.length} 节` : "无课"
+        }</div>`
+      );
+      courses.forEach((course) => {
+        parts.push(`<div class="watch-day-row">
               <span class="watch-day-time">${course.start}</span>
               <span class="watch-day-name">${escapeHTML(course.name)}</span>
-            </div>`
-          )
-          .join("")
-      : `<div class="watch-agenda-empty">
-          <b>这天没有课</b>
-          <span>${week > 0 ? `第 ${week} 周${parity ? ` · ${parity}` : ""}` : "假期"}</span>
-        </div>`;
+            </div>`);
+      });
+    }
+    dayRows.innerHTML = parts.join("");
   }
 
   function applyView() {
     const inDay = viewIndex === 2 && dayKey != null;
     watchFace.classList.toggle("is-agenda", viewIndex === 1);
-    watchFace.classList.toggle("is-week", viewIndex === 2 && !inDay);
+    watchFace.classList.toggle("is-cal", viewIndex === 2 && !inDay);
     watchFace.classList.toggle("is-day", inDay);
     watchFace.classList.toggle("is-settings", viewIndex === 3);
-    [nowView, agendaView, weekView, dayView, settingsView].forEach((view) =>
+    [nowView, agendaView, calView, dayView, settingsView].forEach((view) =>
       view.setAttribute("aria-hidden", "true")
     );
-    const active = inDay ? dayView : [nowView, agendaView, weekView, settingsView][viewIndex];
+    const active = inDay ? dayView : [nowView, agendaView, calView, settingsView][viewIndex];
     active.setAttribute("aria-hidden", "false");
     dots.forEach((dot, index) => dot.classList.toggle("is-active", index === Math.min(viewIndex, 3)));
     watchFace.setAttribute("aria-label", VIEW_LABELS[viewIndex]);
@@ -276,10 +306,10 @@
     refresh();
     if (viewIndex === 2) {
       if (inDay) {
-        renderDay(dayKey);
+        renderWeekOf(dayKey);
         setArc(0, false);
       } else {
-        renderWeek();
+        renderCalendar();
       }
     }
   }
@@ -334,11 +364,23 @@
       });
     });
 
-    weekRows.addEventListener("click", (event) => {
-      const row = event.target.closest("[data-week-day]");
-      if (!row) return;
+    calGrid.addEventListener("click", (event) => {
+      const cell = event.target.closest("[data-cal-day]");
+      if (!cell) return;
       event.stopPropagation();
-      openDay(row.dataset.weekDay);
+      openDay(cell.dataset.calDay);
+    });
+
+    calPrev.addEventListener("click", (event) => {
+      event.stopPropagation();
+      calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1);
+      renderCalendar();
+    });
+
+    calNext.addEventListener("click", (event) => {
+      event.stopPropagation();
+      calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1);
+      renderCalendar();
     });
 
     dayBack.addEventListener("click", (event) => {

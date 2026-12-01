@@ -41,8 +41,8 @@ import com.jielu.timetable.wear.data.Course
 import com.jielu.timetable.wear.data.ScheduleStore
 import com.jielu.timetable.wear.data.SettingsStore
 import com.jielu.timetable.wear.ui.AgendaScreen
+import com.jielu.timetable.wear.ui.CalendarScreen
 import com.jielu.timetable.wear.ui.CourseDetailScreen
-import com.jielu.timetable.wear.ui.DayScreen
 import com.jielu.timetable.wear.ui.DebugBus
 import com.jielu.timetable.wear.ui.JieluColors
 import com.jielu.timetable.wear.ui.JieluWearTheme
@@ -51,7 +51,7 @@ import com.jielu.timetable.wear.ui.SettingsDetailScreen
 import com.jielu.timetable.wear.ui.SettingsRoute
 import com.jielu.timetable.wear.ui.SettingsScreen
 import com.jielu.timetable.wear.ui.StackLayer
-import com.jielu.timetable.wear.ui.WeekScreen
+import com.jielu.timetable.wear.ui.WeekOfDateScreen
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -65,7 +65,7 @@ private const val PAGE_COUNT = 4
  */
 private sealed interface OverlayScreen {
     data class Setting(val route: SettingsRoute) : OverlayScreen
-    data class Day(val date: LocalDate) : OverlayScreen
+    data class Week(val date: LocalDate) : OverlayScreen
     data class Lesson(val course: Course) : OverlayScreen
 }
 
@@ -148,10 +148,10 @@ fun WearApp() {
                                 hideFinished = settings.hideFinished,
                                 onPickCourse = { overlay.add(OverlayScreen.Lesson(it)) }
                             )
-                            2 -> WeekScreen(
+                            2 -> CalendarScreen(
                                 data = data,
                                 loading = loading,
-                                onPickDay = { overlay.add(OverlayScreen.Day(it)) }
+                                onPickDate = { overlay.add(OverlayScreen.Week(it)) }
                             )
                             else -> SettingsScreen(
                                 data = data,
@@ -198,7 +198,7 @@ fun WearApp() {
                             onBack = back,
                             onExit = exit
                         )
-                        is OverlayScreen.Day -> DayScreen(
+                        is OverlayScreen.Week -> WeekOfDateScreen(
                             data = data,
                             date = screen.date,
                             onPickCourse = { overlay.add(OverlayScreen.Lesson(it)) },

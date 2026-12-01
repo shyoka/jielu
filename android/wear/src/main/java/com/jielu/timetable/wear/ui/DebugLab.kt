@@ -239,13 +239,3 @@ fun DebugScrollScreen(onBack: () -> Unit) {
         item { BackChip("返回上一级", onBack) }
     }
 }
-
-@Composable
-private fun BackChip(text: String, onBack: () -> Unit) {
-    Chip(
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(text, maxLines = 1) },
-        onClick = onBack,
-        colors = ChipDefaults.secondaryChipColors()
-    )
-}

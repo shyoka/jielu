@@ -398,7 +398,14 @@ fun CourseDetailScreen(course: Course, onBack: () -> Unit) {
         if (course.kind.isNotBlank()) {
             item { DetailRow("类型", course.kind) }
         }
-        item { DetailRow("周次", "第 ${course.weekStart}–${course.weekEnd} 周") }
+        item {
+            val parity = when (course.parity) {
+                "odd" -> " · 单周"
+                "even" -> " · 双周"
+                else -> ""
+            }
+            DetailRow("周次", "第 ${course.weekStart}–${course.weekEnd} 周$parity")
+        }
         if (course.note.isNotBlank()) {
             item {
                 Text(
@@ -425,230 +432,9 @@ fun CourseDetailScreen(course: Course, onBack: () -> Unit) {
     }
 }
 
-/* ---------- 本周 ---------- */
+/* ---------- 一周的数据 ---------- */
 
 data class WeekDay(val date: LocalDate, val courses: List<Course>)
-
-@Composable
-fun WeekScreen(
-    data: ScheduleData?,
-    loading: Boolean,
-    onPickDay: (LocalDate) -> Unit
-) {
-    val now by rememberNowState()
-
-    val today = now.toLocalDate()
-    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-    val week = data?.weekOf(today) ?: 0
-    val parity = when {
-        week <= 0 -> ""
-        week % 2 == 1 -> "单周"
-        else -> "双周"
-    }
-    // 只有真的翻到这一页才算七天：第一次是后台算，别挡着这一页的入场
-    val days by produceState<List<WeekDay>?>(initialValue = null, data, monday) {
-        value = if (data == null) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.Default) {
-                (0..6).map { index ->
-                    val date = monday.plusDays(index.toLong())
-                    WeekDay(date, data.coursesOn(date))
-                }
-            }
-        }
-    }
-
-    // 七天也就几毫秒，圆环晚一点再亮，正常看不到闪
-    var ringVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(days) {
-        ringVisible = false
-        if (days == null) {
-            delay(140)
-            ringVisible = true
-        }
-    }
-    val weekDays = days
-
-    ScrollColumn(
-        state = rememberScalingLazyListState(),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 24.dp)
-    ) {
-        item {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "本周", style = MaterialTheme.typography.title3)
-                Text(
-                    text = when {
-                        data == null && loading -> "正在载入"
-                        data == null -> "还没有课表"
-                        else -> "第 $week 周${if (parity.isNotEmpty()) " · $parity" else ""}"
-                    },
-                    style = MaterialTheme.typography.caption2,
-                    color = JieluColors.Muted
-                )
-            }
-        }
-        when {
-            data == null -> item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // 文案已经在标题里说过了，这里只留一个环
-                    if (loading) LoadingRing()
-                }
-            }
-
-            weekDays == null -> item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (ringVisible) LoadingRing() else Spacer(modifier = Modifier.height(22.dp))
-                }
-            }
-
-            else -> {
-                items(7) { index ->
-                    val day = weekDays[index]
-                    WeekDayChip(day, day.date == today) { onPickDay(day.date) }
-                }
-                item {
-                    Text(
-                        text = "点一天看当天课表",
-                        style = MaterialTheme.typography.caption2,
-                        color = JieluColors.Muted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeekDayChip(day: WeekDay, isToday: Boolean, onClick: () -> Unit) {
-    val label = if (isToday) "今天 · ${weekdayCN(day.date)}" else weekdayCN(day.date)
-    val detail = if (day.courses.isEmpty()) "无课" else "${day.courses.size} 节"
-    Chip(
-        modifier = Modifier.fillMaxWidth(),
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (isToday) MaterialTheme.colors.primary else JieluColors.OnSurface
-            )
-        },
-        secondaryLabel = {
-            Text(text = detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        onClick = onClick,
-        colors = if (isToday) {
-            ChipDefaults.primaryChipColors(
-                backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.20f),
-                contentColor = MaterialTheme.colors.primary,
-                secondaryContentColor = MaterialTheme.colors.primary
-            )
-        } else {
-            ChipDefaults.secondaryChipColors(
-                contentColor = JieluColors.OnSurface,
-                secondaryContentColor = JieluColors.Muted
-            )
-        }
-    )
-}
-
-@Composable
-fun DayScreen(
-    data: ScheduleData?,
-    date: LocalDate,
-    onPickCourse: (Course) -> Unit,
-    onBack: () -> Unit
-) {
-    val now by rememberNowState()
-
-    val courses = remember(data, date) { data?.coursesOn(date).orEmpty() }
-    val adjustment = data?.adjustmentOn(date)
-    val week = data?.weekOf(date) ?: 0
-    val parity = when {
-        week <= 0 -> ""
-        week % 2 == 1 -> "单周"
-        else -> "双周"
-    }
-    val today = now.toLocalDate()
-    val minutes = now.hour * 60 + now.minute
-
-    ScrollColumn(state = rememberScalingLazyListState()) {
-        item {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "${date.monthValue} 月 ${date.dayOfMonth} 日 · ${weekdayCN(date)}",
-                    style = MaterialTheme.typography.caption1,
-                    color = if (date == today) MaterialTheme.colors.primary else JieluColors.Muted
-                )
-                Text(
-                    text = if (courses.isEmpty()) "没有课" else "${courses.size} 节课",
-                    style = MaterialTheme.typography.title2
-                )
-                if (week > 0) {
-                    Text(
-                        text = "第 $week 周${if (parity.isNotEmpty()) " · $parity" else ""}",
-                        style = MaterialTheme.typography.caption2,
-                        color = JieluColors.Muted
-                    )
-                }
-                if (adjustment != null) {
-                    Text(
-                        text = adjustmentLabel(adjustment),
-                        style = MaterialTheme.typography.caption2,
-                        color = MaterialTheme.colors.primary,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-        items(courses.size) { index ->
-            val course = courses[index]
-            val start = ScheduleData.minutesOf(course.start)
-            val end = ScheduleData.minutesOf(course.end)
-            val isNow = date == today && minutes in start until end
-            val isPast = date == today && minutes >= end
-            CourseChip(course, isNow, isPast) { onPickCourse(course) }
-        }
-        if (courses.isEmpty()) {
-            item {
-                Text(
-                    text = "这天可以慢一点",
-                    style = MaterialTheme.typography.caption2,
-                    color = JieluColors.Muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-        item {
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("返回本周", maxLines = 1) },
-                onClick = onBack,
-                colors = ChipDefaults.secondaryChipColors()
-            )
-        }
-    }
-}
 
 fun adjustmentLabel(adjustment: DayAdjustment): String {
     val adj = adjustment.adjustment

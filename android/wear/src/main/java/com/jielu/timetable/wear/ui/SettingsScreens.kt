@@ -134,7 +134,10 @@ fun SettingsDetailScreen(
         is SettingsRoute.PeriodEdit -> PeriodEditScreen(
             data = data,
             index = route.index,
-            onDone = onBack,
+            onDone = { message ->
+                onNotice(message)
+                onBack()
+            },
             onBack = onBack
         )
         SettingsRoute.Courses -> CoursesScreen(
@@ -970,6 +973,20 @@ private fun PeriodsScreen(
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
+                label = { Text("添加一节") },
+                secondaryLabel = { Text("接在最后一节之后，默认 45 分钟") },
+                onClick = {
+                    hint = if (ScheduleStore.addPeriod()) {
+                        "已添加第 ${(data?.periods?.size ?: 0) + 1} 节"
+                    } else {
+                        "时间排不下了，先改最后一节"
+                    }
+                }
+            )
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text("恢复默认作息") },
                 onClick = {
                     ScheduleStore.setPeriods(LocalOverrides.DEFAULT_PERIODS)
@@ -986,14 +1003,16 @@ private fun PeriodsScreen(
 private fun PeriodEditScreen(
     data: ScheduleData?,
     index: Int,
-    onDone: () -> Unit,
+    onDone: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val periods = data?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
     val period = periods.getOrNull(index) ?: Period("08:00", "08:45")
     var start by remember(index, period.start) { mutableStateOf(period.start) }
     var end by remember(index, period.end) { mutableStateOf(period.end) }
+    var armed by remember(index) { mutableStateOf(false) }
     val valid = start < end
+    val canDelete = periods.size > 1
 
     ScrollColumn(
         state = rememberScalingLazyListState(),
@@ -1025,7 +1044,7 @@ private fun PeriodEditScreen(
                 onClick = {
                     if (valid) {
                         ScheduleStore.updatePeriod(index, start, end)
-                        onDone()
+                        onDone("第 ${index + 1} 节已更新")
                     }
                 },
                 colors = ChipDefaults.primaryChipColors(
@@ -1038,6 +1057,35 @@ private fun PeriodEditScreen(
                     secondaryContentColor = if (valid) MaterialTheme.colors.onPrimary else JieluColors.Muted
                 )
             )
+        }
+        if (canDelete) {
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (armed) "再点一次删除" else "删除这一节") },
+                    secondaryLabel = {
+                        Text(if (armed) "第 ${index + 1} 节会被移除" else "只影响作息，不动已有课程")
+                    },
+                    onClick = {
+                        if (armed) {
+                            if (ScheduleStore.removePeriod(index)) {
+                                onDone("已删除第 ${index + 1} 节")
+                            }
+                        } else {
+                            armed = true
+                        }
+                    },
+                    colors = if (armed) {
+                        ChipDefaults.primaryChipColors(
+                            backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.22f),
+                            contentColor = MaterialTheme.colors.primary,
+                            secondaryContentColor = MaterialTheme.colors.primary
+                        )
+                    } else {
+                        ChipDefaults.secondaryChipColors()
+                    }
+                )
+            }
         }
         item { BackChip("取消", onBack) }
     }
@@ -1272,6 +1320,9 @@ private fun CourseNewScreen(
     var periodIndex by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf("") }
     var room by remember { mutableStateOf("") }
+    var teacher by remember { mutableStateOf("") }
+    var tone by remember { mutableStateOf("") }
+    var parity by remember { mutableStateOf("all") }
     var error by remember { mutableStateOf("") }
     BackHandler(enabled = step > 0) {
         if (step == 1 && presetDay != null) onBack() else step -= 1
@@ -1358,59 +1409,45 @@ private fun CourseNewScreen(
                     Text(
                         text = error.ifBlank { "第 ${periodIndex + 1} 节 · 起个名字" },
                         style = MaterialTheme.typography.caption2,
-                        color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colors.primary
+                        color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colors.primary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
             item {
-                BasicTextField(
+                EditField(
                     value = name,
-                    onValueChange = { name = it.take(20) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(JieluColors.SurfaceHigh)
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    textStyle = TextStyle(color = JieluColors.OnSurface, fontSize = 14.sp),
-                    cursorBrush = SolidColor(MaterialTheme.colors.primary),
-                    singleLine = true,
-                    decorationBox = { inner ->
-                        if (name.isBlank()) {
-                            Text(
-                                text = "课程名，如 数学",
-                                style = MaterialTheme.typography.caption2,
-                                color = JieluColors.Muted
-                            )
-                        }
-                        inner()
-                    }
+                    onChange = { name = it.take(20) },
+                    placeholder = "课程名，如 数学",
+                    height = 40.dp,
+                    fontSize = 14.sp
                 )
             }
             item {
-                BasicTextField(
+                EditField(
                     value = room,
-                    onValueChange = { room = it.take(16) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(JieluColors.SurfaceHigh)
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                    textStyle = TextStyle(color = JieluColors.OnSurface, fontSize = 12.sp),
-                    cursorBrush = SolidColor(MaterialTheme.colors.primary),
-                    singleLine = true,
-                    decorationBox = { inner ->
-                        if (room.isBlank()) {
-                            Text(
-                                text = "地点（可不填）",
-                                style = MaterialTheme.typography.caption2,
-                                color = JieluColors.Muted
-                            )
-                        }
-                        inner()
-                    }
+                    onChange = { room = it.take(16) },
+                    placeholder = "地点（可不填）",
+                    height = 36.dp,
+                    fontSize = 12.sp
                 )
+            }
+            item {
+                EditField(
+                    value = teacher,
+                    onChange = { teacher = it.take(16) },
+                    placeholder = "老师（可不填）",
+                    height = 36.dp,
+                    fontSize = 12.sp
+                )
+            }
+            item { SectionLabel("颜色 · 不选就自动") }
+            item {
+                ToneRow(selected = tone, onSelect = { tone = it })
+            }
+            item { SectionLabel("单双周") }
+            item {
+                ParityRow(selected = parity, onSelect = { parity = it })
             }
             item {
                 Chip(
@@ -1420,7 +1457,18 @@ private fun CourseNewScreen(
                         val period = periods.getOrNull(periodIndex) ?: periods.first()
                         if (name.isBlank()) {
                             error = "先给课程起个名字"
-                        } else if (ScheduleStore.addCourse(day, name, period.start, period.end, room)) {
+                        } else if (
+                            ScheduleStore.addCourse(
+                                day = day,
+                                name = name,
+                                start = period.start,
+                                end = period.end,
+                                room = room,
+                                teacher = teacher,
+                                tone = tone,
+                                parity = parity
+                            )
+                        ) {
                             onSaved("已添加 ${name.trim()}", day)
                         } else {
                             error = "保存失败，检查一下时间"
@@ -1438,6 +1486,106 @@ private fun CourseNewScreen(
                 )
             }
             item { BackChip("返回", { step = 1 }) }
+        }
+    }
+}
+
+
+/* ---------- 课程表单里的小控件 ---------- */
+
+private val TONE_KEYS = listOf("clay", "sage", "sky", "iris", "amber", "rose")
+
+@Composable
+private fun EditField(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    height: androidx.compose.ui.unit.Dp,
+    fontSize: androidx.compose.ui.unit.TextUnit
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(14.dp))
+            .background(JieluColors.SurfaceHigh)
+            .padding(horizontal = 10.dp, vertical = if (height > 38.dp) 10.dp else 9.dp),
+        textStyle = TextStyle(color = JieluColors.OnSurface, fontSize = fontSize),
+        cursorBrush = SolidColor(MaterialTheme.colors.primary),
+        singleLine = true,
+        decorationBox = { inner ->
+            if (value.isBlank()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.caption2,
+                    color = JieluColors.Muted,
+                    maxLines = 1
+                )
+            }
+            inner()
+        }
+    )
+}
+
+/** 六个色块横排，选中的那块实心并打勾，其余压暗。 */
+@Composable
+private fun ToneRow(selected: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TONE_KEYS.forEach { key ->
+            val active = key == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(JieluColors.course(key).copy(alpha = if (active) 1f else 0.40f))
+                    .clickable { onSelect(key) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (active) {
+                    Text(
+                        text = "✓",
+                        style = MaterialTheme.typography.caption2,
+                        color = JieluColors.Background,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 每周 / 单周 / 双周，三段等宽，不做成 Chip —— 三个 Chip 一行在 176dp 里放不下。 */
+@Composable
+private fun ParityRow(selected: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        listOf("all" to "每周", "odd" to "单周", "even" to "双周").forEach { (key, label) ->
+            val active = key == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (active) MaterialTheme.colors.primary else JieluColors.SurfaceHigh)
+                    .clickable { onSelect(key) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.caption1,
+                    color = if (active) MaterialTheme.colors.onPrimary else JieluColors.Muted,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -1536,7 +1684,7 @@ private fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
 /* ---------- 小工具 ---------- */
 
 @Composable
-private fun BackChip(text: String, onBack: () -> Unit) {
+internal fun BackChip(text: String, onBack: () -> Unit) {
     Chip(
         modifier = Modifier.fillMaxWidth(),
         label = { Text(text, maxLines = 1) },

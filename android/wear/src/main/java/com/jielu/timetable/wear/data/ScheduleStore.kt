@@ -234,6 +234,22 @@ object ScheduleStore {
         setPeriods(next)
     }
 
+    /** 在最后一节后面接一节，时间推算见 [PeriodPlanner]。 */
+    fun addPeriod(): Boolean {
+        val current = _data.value?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
+        val next = PeriodPlanner.append(current) ?: return false
+        setPeriods(current + next)
+        return true
+    }
+
+    /** 删掉一节。至少留一节 —— 没有作息的课表没法加课。 */
+    fun removePeriod(index: Int): Boolean {
+        val current = _data.value?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
+        val next = PeriodPlanner.removeAt(current, index) ?: return false
+        setPeriods(next)
+        return true
+    }
+
     /* ---------- 课程 ---------- */
 
     /** 手表上直接加一节课，默认贯穿整个学期。 */
@@ -243,7 +259,9 @@ object ScheduleStore {
         start: String,
         end: String,
         room: String = "",
-        teacher: String = ""
+        teacher: String = "",
+        tone: String = "",
+        parity: String = "all"
     ): Boolean {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || start >= end) return false
@@ -256,11 +274,12 @@ object ScheduleStore {
             room = room.trim(),
             teacher = teacher.trim(),
             kind = "",
-            tone = nextTone(),
+            // 空字符串表示"没特意选"，按已有课程数轮转一个，避免新课都撞成同一个色
+            tone = tone.takeIf { it in TONES } ?: nextTone(),
             credits = 0.0,
             weekStart = 1,
             weekEnd = _data.value?.term?.weeks ?: LocalOverrides.DEFAULT_TERM_WEEKS,
-            parity = "all",
+            parity = parity.takeIf { it in PARITIES } ?: "all",
             note = ""
         )
         updateOverrides { it.copy(courses = it.courses + course) }
@@ -310,6 +329,8 @@ object ScheduleStore {
     }
 
     private val TONES = listOf("clay", "sage", "sky", "iris", "amber", "rose")
+
+    private val PARITIES = setOf("all", "odd", "even")
 
     /** 新建课程按现有课程数轮转配色，相邻两节不容易撞色。 */
     private fun nextTone(): String = TONES[(_data.value?.courses?.size ?: 0) % TONES.size]

@@ -57,12 +57,19 @@
           <div class="watch-agenda-rows" id="agendaRows"></div>
         </section>
 
-        <section class="watch-week" id="weekView" aria-hidden="true">
-          <div class="watch-week-head">
-            <span>本周</span>
-            <span id="weekMeta">第 11 周 · 单周</span>
+        <section class="watch-cal" id="calView" aria-hidden="true">
+          <div class="watch-cal-head">
+            <button class="watch-cal-step" id="calPrev" type="button" aria-label="上个月">‹</button>
+            <div class="watch-cal-title">
+              <b id="calMonth">12 月</b>
+              <span id="calMeta">2026 · 第 12 周</span>
+            </div>
+            <button class="watch-cal-step" id="calNext" type="button" aria-label="下个月">›</button>
           </div>
-          <div class="watch-week-rows" id="weekRows"></div>
+          <div class="watch-cal-heads" aria-hidden="true">
+            <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+          </div>
+          <div class="watch-cal-grid" id="calGrid" role="grid" aria-label="月历"></div>
         </section>
 
         <section class="watch-day" id="dayView" aria-hidden="true">
