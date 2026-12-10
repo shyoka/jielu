@@ -1,6 +1,10 @@
 package com.jielu.timetable.wear.ui
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +62,11 @@ import com.jielu.timetable.wear.data.ScheduleStore
 import com.jielu.timetable.wear.data.SettingsStore
 import com.jielu.timetable.wear.data.WearPalettes
 import com.jielu.timetable.wear.data.weekdayCN
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 sealed interface SettingsRoute {
     data object Root : SettingsRoute
@@ -70,6 +79,7 @@ sealed interface SettingsRoute {
     data class CourseDay(val date: LocalDate) : SettingsRoute
     data class CourseNew(val fromDay: LocalDate? = null) : SettingsRoute
     data object Import : SettingsRoute
+    data object ImportFile : SettingsRoute
     data object Debug : SettingsRoute
     data object DebugOverlay : SettingsRoute
     data object DebugScroll : SettingsRoute
@@ -172,6 +182,13 @@ fun SettingsDetailScreen(
                 onExit()
             }
         )
+        SettingsRoute.ImportFile -> FileImportScreen(
+            onBack = onExit,
+            onImported = {
+                onNotice(it)
+                onExit()
+            }
+        )
         SettingsRoute.Debug -> DebugLabScreen(
             onPush = onPush,
             onBack = onBack
@@ -200,6 +217,7 @@ private fun SettingsHome(
         data == null -> "还没有课表"
         source == "phone" -> "手机同步 ${formatTime(syncedAt)}"
         source == "text" -> "文本导入 ${formatTime(syncedAt)}"
+        source == "file" -> "文件导入 ${formatTime(syncedAt)}"
         source == "sample" -> "示例课表"
         else -> "本机课表"
     } + if (localEdited) " · 本机已改" else ""
@@ -360,6 +378,14 @@ private fun SettingsHome(
                 label = { Text("粘贴课表文本") },
                 secondaryLabel = { Text("没手机也能导入 JSON") },
                 onClick = { onOpen(SettingsRoute.Import) }
+            )
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("从文件导入") },
+                secondaryLabel = { Text("不经过剪贴板，整份一次读完") },
+                onClick = { onOpen(SettingsRoute.ImportFile) }
             )
         }
         item {
@@ -1679,6 +1705,213 @@ private fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         }
         item { BackChip("取消", onBack) }
     }
+}
+
+/* ---------- 从文件导入 ---------- */
+
+/** 一份课表也就几十 KB。超过 4 MB 的多半选错了文件，直接拒绝，别把表上那点内存吃掉。 */
+private const val MAX_IMPORT_BYTES = 4L * 1024 * 1024
+
+/**
+ * 从文件导入课表。
+ *
+ * 部分手表会把剪贴板截断，一份几十 KB 的 JSON 贴进来常常缺一大截；走文件就没有这个限制。
+ *
+ * 两条路：
+ *  1. 系统文件选择器。Wear OS 上不是每台表都有 DocumentsUI，没有就退到第二条；
+ *  2. 应用自己的文件夹（外部专属目录 + 内部目录），文件管理器或 adb 放进来就能列出来。
+ *
+ * MIME 故意放成 * / *：Wear OS 上的文件管理器常常只认媒体文件，课表可能得改名成 .jpg
+ * 才列得出来 —— 这里认内容不认扩展名。
+ */
+@Composable
+private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
+    // 读文件、解析都在后台；界面只转一个圈
+    val runImport: (suspend () -> String?) -> Unit = { read ->
+        busy = true
+        error = ""
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) { read() }
+            if (raw == null) {
+                busy = false
+                error = "这个文件读不出来"
+            } else {
+                val count = ScheduleStore.importAsync(raw, "file")
+                busy = false
+                if (count > 0) {
+                    onImported("已导入 $count 门课")
+                } else {
+                    error = "文件里没有 courses，不是课表"
+                }
+            }
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runImport { readUriText(context, uri) }
+    }
+
+    // 文件夹列表在后台扫一次；几十个文件的 stat 在低端表上也要好几毫秒
+    val files by produceState<List<File>?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { localImportCandidates(context) }
+    }
+
+    ScrollColumn(
+        state = rememberScalingLazyListState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "从文件导入", style = MaterialTheme.typography.title3)
+                Text(
+                    text = "不经过剪贴板，整份一次读完",
+                    style = MaterialTheme.typography.caption2,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        if (error.isNotBlank()) {
+            item {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.caption2,
+                    color = MaterialTheme.colors.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        if (busy) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) { LoadingRing() }
+            }
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (busy) "正在导入…" else "打开文件选择器") },
+                secondaryLabel = { Text("从网盘或下载目录里挑") },
+                enabled = !busy,
+                onClick = {
+                    try {
+                        picker.launch(arrayOf("*/*"))
+                    } catch (error1: Throwable) {
+                        // 这台表没有 DocumentsUI，给一句人话而不是崩掉
+                        error = "这台手表没有文件选择器，用下面的列表"
+                    }
+                }
+            )
+        }
+
+        item {
+            Text(
+                text = "应用文件夹里的文件",
+                style = MaterialTheme.typography.caption2,
+                color = JieluColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
+        }
+        val list = files
+        if (list == null) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) { LoadingRing(diameter = 16.dp, stroke = 2.dp) }
+            }
+        } else if (list.isEmpty()) {
+            item {
+                Text(
+                    text = "这里还没有文件",
+                    style = MaterialTheme.typography.caption2,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            list.forEach { file ->
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = {
+                            Text(
+                                text = file.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        secondaryLabel = { Text(fileSizeLabel(file.length())) },
+                        enabled = !busy,
+                        onClick = { runImport { readFileText(file) } },
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
+            }
+        }
+
+        item { BackChip("取消", onBack) }
+    }
+}
+
+/** 读 SAF 给的 uri；超过上限就放弃。 */
+private fun readUriText(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_IMPORT_BYTES) return@runCatching null
+            out.write(buffer, 0, read)
+        }
+        out.toString("UTF-8")
+    }
+}.getOrNull()
+
+/** 读自己文件夹里的文件；同样按上限卡住。 */
+internal fun readFileText(file: File): String? = runCatching {
+    if (!file.isFile || file.length() > MAX_IMPORT_BYTES) return null
+    file.readText(Charsets.UTF_8)
+}.getOrNull()
+
+/**
+ * 能直接读到的文件：外部专属目录 + 内部目录。
+ * 这两处都不需要任何权限，文件管理器或 adb 放进来即可；公共 Download 目录在
+ * Wear OS 4 上要 SAF 才能碰，所以不列。
+ */
+private fun localImportCandidates(context: Context): List<File> =
+    importCandidates(listOfNotNull(context.getExternalFilesDir(null), context.filesDir))
+
+/** 纯逻辑：扫目录、挑出能当课表读的文件，按修改时间倒序，最多 20 个。 */
+internal fun importCandidates(dirs: List<File>): List<File> = dirs.asSequence()
+    .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
+    .filter { it.isFile && it.length() in 1..MAX_IMPORT_BYTES }
+    .sortedByDescending { it.lastModified() }
+    .take(20)
+    .toList()
+
+internal fun fileSizeLabel(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> "${bytes / (1024 * 1024)} MB"
+    bytes >= 1024 -> "${bytes / 1024} KB"
+    else -> "$bytes B"
 }
 
 /* ---------- 小工具 ---------- */

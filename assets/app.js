@@ -276,8 +276,8 @@
     license: "MIT",
     // 手表包单独发在 wear-* 的 tag 下。用 latest 会落到最近一次发布（多半是手机版），
     // 所以这里钉住手表自己的那一版；手表发新版时改这一行。
-    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.7.1",
-    version: "1.7.1"
+    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.8.0",
+    version: "1.8.0"
   };
 
   function openExternal(url) {
@@ -1684,12 +1684,14 @@ function applyPeriodSelection(form, startIndex, endIndex) {
         <button class="sheet-close" type="button" data-close-sheet aria-label="关闭">${icon("x")}</button>
       </div>
       <h2 class="sheet-title" id="sheetTitle">把课表握在手里</h2>
-      <p class="sheet-subline">数据只在本机，复制即备份</p>
+      <p class="sheet-subline">数据只在本机，导出或复制即备份</p>
 
-      <p class="form-hint">下面是一份完整的课表 JSON。复制保存，换设备时粘贴回来即可恢复。</p>
+      <p class="form-hint">下面是一份完整的课表 JSON。可以导出成文件——手表上不用剪贴板也能整份导入；也可以复制保存，换设备时粘贴回来。</p>
       <textarea class="text-input data-area" id="dataArea" spellcheck="false" aria-label="课表数据">${escapeHTML(exported)}</textarea>
 
       <div class="data-actions">
+        <button class="btn btn-primary" type="button" data-export-file>导出为文件</button>
+        <button class="btn btn-tonal" type="button" data-import-file>从文件导入</button>
         <button class="btn btn-tonal" type="button" data-copy-data>全选并复制</button>
         <button class="btn btn-tonal" type="button" data-import-data>从文本导入</button>
       </div>
@@ -1734,6 +1736,105 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       }
     }
   }
+
+  function exportFileName() {
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    return `节律课表-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
+  }
+
+  /** 导出整份课表为文件：安装版走系统文件选择器，网页版直接下载。 */
+  function exportDataFile() {
+    let exported = "";
+    try {
+      exported = J.exportData();
+    } catch (error) {}
+    if (!exported) {
+      showSnackbar("导出失败，课表是空的");
+      return;
+    }
+    const name = exportFileName();
+    const bridge = window.JieluNative;
+    if (bridge && typeof bridge.exportFile === "function") {
+      try {
+        bridge.exportFile(exported, name);
+        return;
+      } catch (error) {}
+    }
+    try {
+      const url = URL.createObjectURL(new Blob([exported], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showSnackbar("课表已导出为文件");
+    } catch (error) {
+      showSnackbar("导出失败，请改用复制文本");
+    }
+  }
+
+  /** 从文件导入：安装版走系统文件选择器，网页版弹文件框。 */
+  function importDataFile() {
+    const bridge = window.JieluNative;
+    if (bridge && typeof bridge.importFile === "function") {
+      try {
+        bridge.importFile();
+        return;
+      } catch (error) {}
+    }
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json,text/plain";
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => applyImportedText(String(reader.result || ""));
+      reader.onerror = () => showSnackbar("这个文件读不出来");
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+
+  /** 文本导入和文件导入共用同一套解析与报错。 */
+  function applyImportedText(text) {
+    const errorEl = $("#dataError");
+    if (errorEl) errorEl.hidden = true;
+    try {
+      const result = J.importData(String(text || "").trim());
+      closeSheet();
+      showSnackbar(`已导入 ${result.courses} 门课程`);
+      return true;
+    } catch (error) {
+      if (errorEl) {
+        errorEl.textContent = `导入失败：${
+          error.message || "请确认文件里是完整的课表 JSON。"
+        }`;
+        errorEl.hidden = false;
+      }
+      return false;
+    }
+  }
+
+  // 系统文件选择器的结果由原生层回调：loaded 带文件全文，其余只是状态
+  window.JieluFileResult = (status, payload) => {
+    if (status === "loaded") {
+      applyImportedText(payload);
+      return;
+    }
+    if (status === "saved") {
+      showSnackbar("课表已存成文件");
+      return;
+    }
+    if (status === "cancel") {
+      showSnackbar("已取消");
+      return;
+    }
+    showSnackbar("文件操作失败，请重试");
+  };
 
   /* ---------- 数据刷新 ---------- */
 
@@ -2345,6 +2446,16 @@ function applyPeriodSelection(form, startIndex, endIndex) {
 
       if (event.target.closest("[data-save-periods]")) {
         savePeriodsFromSheet();
+        return;
+      }
+
+      if (event.target.closest("[data-export-file]")) {
+        exportDataFile();
+        return;
+      }
+
+      if (event.target.closest("[data-import-file]")) {
+        importDataFile();
         return;
       }
 

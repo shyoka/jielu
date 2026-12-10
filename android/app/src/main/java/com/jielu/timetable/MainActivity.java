@@ -24,10 +24,15 @@ import com.google.android.gms.wearable.PutDataMapRequest;
 import com.google.android.gms.wearable.Wearable;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+
+import org.json.JSONObject;
 
 /**
  * 节律 · 课程表
@@ -55,8 +60,15 @@ public class MainActivity extends Activity {
                     + "var h=document.querySelector('.nav-item[data-page-target=\"0\"]');if(h){h.click();}return 'handled';}"
                     + "return 'exit';}catch(e){return 'exit';}})()";
 
+    /** 备份与恢复里的「导出为文件 / 从文件导入」，走系统文件选择器。 */
+    private static final int REQ_EXPORT = 4101;
+    private static final int REQ_IMPORT = 4102;
+    /** 课表 JSON 通常几十 KB；超过 8 MB 的一律当成选错了文件。 */
+    private static final int MAX_IMPORT_BYTES = 8 * 1024 * 1024;
+
     private WebView webView;
     private boolean backPending = false;
+    private String pendingExportJson;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -239,6 +251,49 @@ public class MainActivity extends Activity {
             openExternal(url);
         }
 
+        /** 把整份课表 JSON 写成文件，存到用户在系统文件选择器里选的位置。 */
+        @JavascriptInterface
+        public void exportFile(final String json, final String name) {
+            if (json == null || json.length() < 2) {
+                notifyFileResult("fail", "");
+                return;
+            }
+            pendingExportJson = json;
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/json");
+                    intent.putExtra(Intent.EXTRA_TITLE, safeFileName(name));
+                    startActivityForResult(intent, REQ_EXPORT);
+                } catch (Exception error) {
+                    notifyFileResult("fail", "");
+                }
+            });
+        }
+
+        /**
+         * 让用户在系统文件选择器里挑一份课表文件，读出来交给网页。
+         * MIME 放成 * / *：不少文件管理器不认 application/json，
+         * 课表文件也常被存成 .txt，认内容不认扩展名更稳妥。
+         */
+        @JavascriptInterface
+        public void importFile() {
+            runOnUiThread(() -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                            "application/json", "text/plain", "application/octet-stream"
+                    });
+                    startActivityForResult(intent, REQ_IMPORT);
+                } catch (Exception error) {
+                    notifyFileResult("fail", "");
+                }
+            });
+        }
+
         /** 把整份课表 JSON 通过 Data Layer 推送到手表。 */
         @JavascriptInterface
         public void sendToWatch(final String json) {
@@ -311,6 +366,94 @@ public class MainActivity extends Activity {
             }
             getWindow().getDecorView().setSystemUiVisibility(flags);
         }
+    }
+
+    /* ---------- 文件导入导出 ---------- */
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_EXPORT && requestCode != REQ_IMPORT) {
+            return;
+        }
+        Uri uri = data != null && resultCode == RESULT_OK ? data.getData() : null;
+        if (uri == null) {
+            pendingExportJson = null;
+            notifyFileResult("cancel", "");
+            return;
+        }
+        if (requestCode == REQ_EXPORT) {
+            final String json = pendingExportJson;
+            pendingExportJson = null;
+            if (json == null) {
+                notifyFileResult("fail", "");
+                return;
+            }
+            // 读写都放后台，别占住主线程
+            new Thread(() -> notifyFileResult(
+                    writeText(uri, json) ? "saved" : "fail", displayName(uri))).start();
+        } else {
+            new Thread(() -> {
+                String text = readText(uri);
+                if (text == null) {
+                    notifyFileResult("fail", displayName(uri));
+                } else {
+                    notifyFileResult("loaded", text);
+                }
+            }).start();
+        }
+    }
+
+    private boolean writeText(Uri uri, String text) {
+        try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
+            if (stream == null) return false;
+            stream.write(text.getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private String readText(Uri uri) {
+        try (InputStream stream = getContentResolver().openInputStream(uri)) {
+            if (stream == null) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = stream.read(buffer)) > 0) {
+                total += read;
+                if (total > MAX_IMPORT_BYTES) return null;
+                out.write(buffer, 0, read);
+            }
+            return out.toString(StandardCharsets.UTF_8.name());
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static String displayName(Uri uri) {
+        String last = uri.getLastPathSegment();
+        if (last == null) return "";
+        int slash = last.lastIndexOf('/');
+        return slash >= 0 ? last.substring(slash + 1) : last;
+    }
+
+    private static String safeFileName(String name) {
+        String cleaned = name == null ? "" : name.replace('/', '_').replace('\\', '_').trim();
+        if (cleaned.isEmpty()) return "jielu-timetable.json";
+        return cleaned.toLowerCase().endsWith(".json") ? cleaned : cleaned + ".json";
+    }
+
+    /** 把文件操作的结果回传给网页，由页面弹 snackbar 或接着解析。 */
+    private void notifyFileResult(String status, String payload) {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            String script = "window.JieluFileResult&&window.JieluFileResult("
+                    + JSONObject.quote(status) + ","
+                    + JSONObject.quote(payload == null ? "" : payload) + ")";
+            webView.evaluateJavascript(script, null);
+        });
     }
 
     /* ---------- 生命周期 ---------- */
