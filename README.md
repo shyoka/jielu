@@ -237,9 +237,17 @@ if (course.parity === "even") return week % 2 === 0;
     <td align="center"><b>WB</b></td>
     <td><b>WorkBuddy</b><br/>设计与编码：Material You 排版、Wear OS 原生端、Android 壳、数据层与测试。</td>
   </tr>
+  <tr>
+    <td align="center"><b>DS</b></td>
+    <td><b>DeepSeek</b><br/>AI 协作：设计与编码。</td>
+  </tr>
+  <tr>
+    <td align="center"><b>MM</b></td>
+    <td><b>MiniMax</b><br/>AI 协作：设计与编码。</td>
+  </tr>
 </table>
 
-应用内也有这两处：手机「设置 → 关于」的作者卡片，手表「设置 → 关于」。头像圆形裁切，点名字打开 GitHub 主页。
+应用内也有这两处署名（shyoka 与 WorkBuddy）：手机「设置 → 关于」的作者卡片，手表「设置 → 关于」。头像圆形裁切，点名字打开 GitHub 主页。
 
 ## 许可证
 
