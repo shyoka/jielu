@@ -214,11 +214,16 @@ object ScheduleStore {
         updateOverrides { it.copy(termStart = date.toString()) }
     }
 
-    /** 改总周数；周次超出新学期的课程会被夹回 [1, weeks]，返回值是跟着改的课程数。 */
+    /**
+     * 改总周数。原本上到学期末的课会跟着延长，超出的会被夹回新学期；
+     * 返回值是跟着改的课程数。
+     */
     fun setTermWeeks(weeks: Int): Int {
         val total = weeks.coerceIn(1, 60)
-        val before = _data.value?.courses.orEmpty()
-        val after = CourseSync.clampWeeks(before, total)
+        val current = _data.value
+        val previous = current?.term?.weeks ?: LocalOverrides.DEFAULT_TERM_WEEKS
+        val before = current?.courses.orEmpty()
+        val after = CourseSync.syncWeeks(before, total, previous)
         val changed = diffCourses(before, after)
         updateOverrides { it.copy(termWeeks = total, courses = patchCourses(it.courses, changed)) }
         return changed.size

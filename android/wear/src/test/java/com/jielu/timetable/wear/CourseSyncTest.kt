@@ -109,4 +109,23 @@ class CourseSyncTest {
         assertEquals(1, merged.courses.size)
         assertEquals("08:10", merged.courses[0].start)
     }
+
+    @Test
+    fun `extending the term extends courses that run to the end`() {
+        val result = CourseSync.syncWeeks(listOf(course(weekStart = 1, weekEnd = 8)), 9, 8)
+        assertEquals(1, result[0].weekStart)
+        assertEquals(9, result[0].weekEnd)
+    }
+
+    @Test
+    fun `extending the term leaves courses that ended earlier alone`() {
+        val result = CourseSync.syncWeeks(listOf(course(weekStart = 1, weekEnd = 6)), 9, 8)
+        assertEquals(6, result[0].weekEnd)
+    }
+
+    @Test
+    fun `shrinking the term still clamps to the new end`() {
+        val result = CourseSync.syncWeeks(listOf(course(weekStart = 1, weekEnd = 9)), 8, 9)
+        assertEquals(8, result[0].weekEnd)
+    }
 }

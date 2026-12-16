@@ -409,8 +409,13 @@
         ? term.start
         : data.term.start;
     const weeks = clamp(Number(term && term.weeks) || data.term.weeks, 1, 40);
+    const previousWeeks = data.term.weeks;
     data.term = { start, weeks };
     data.courses.forEach((course) => {
+      // 原本一直上到学期末的课（weekEnd 等于原总周数），学期变长时跟着延长
+      if (weeks > previousWeeks && course.weekEnd === previousWeeks) {
+        course.weekEnd = weeks;
+      }
       course.weekStart = clamp(course.weekStart, 1, weeks);
       course.weekEnd = clamp(course.weekEnd, course.weekStart, weeks);
     });
