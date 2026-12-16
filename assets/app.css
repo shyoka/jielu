@@ -1942,59 +1942,6 @@ h4 {
 
 /* ---------- 设置 ---------- */
 
-.profile-card {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 18px;
-  padding: 14px;
-  border-radius: 25px;
-  background: var(--surface-container-low);
-}
-
-.profile-avatar {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 16px;
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  flex: none;
-}
-
-.profile-copy {
-  min-width: 0;
-}
-
-.profile-copy h2 {
-  font-size: 16px;
-  font-weight: 680;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-}
-
-.profile-copy p {
-  margin-top: 3px;
-  color: var(--on-surface-variant);
-  font-size: 10.5px;
-  line-height: 1.35;
-}
-
-.week-chip {
-  margin-left: auto;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: var(--surface-container-high);
-  color: var(--on-surface-variant);
-  font-size: 9.5px;
-  font-weight: 620;
-  white-space: nowrap;
-}
-
 .settings-group {
   margin-bottom: 18px;
 }
@@ -2204,16 +2151,6 @@ h4 {
   transform: translateX(18px);
 }
 
-.locked-chip {
-  flex: none;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
-  font-size: 9px;
-  font-weight: 650;
-  white-space: nowrap;
-}
 
 /* 手表推荐卡 */
 

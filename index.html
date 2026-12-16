@@ -176,7 +176,7 @@
       <div class="intro-body">
         <p class="intro-kicker">MATERIAL YOU · SMALL & WEAR</p>
         <h1>把一周的节奏，<br /><span>收进掌心。</span></h1>
-        <p class="intro-lead">为小屏与手表重新排版的课程表。没有启动页，没有多余的打扰。进入，就是今天。</p>
+        <p class="intro-lead">为小屏与手表重新排版的课程表。没有启动页，没有多余的打扰，进入就是今天。</p>
 
         <div class="feature-list">
           <div class="feature">
@@ -271,7 +271,7 @@
                   <header class="page-head">
                     <p class="eyebrow">全月视图</p>
                     <h1>日历</h1>
-                    <p>把一整个学期，收进掌心。</p>
+                    <p>把一整个学期，摊开在眼前。</p>
                   </header>
 
                   <section class="month-card" aria-label="月历">
@@ -303,7 +303,7 @@
                       <p id="selectedMeta"></p>
                     </div>
                     <button class="text-btn" type="button" id="openDayBtn">
-                      打开课表
+                      查看当天课表
                       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
                     </button>
                   </div>
@@ -318,15 +318,6 @@
                     <h1>设置</h1>
                     <p>让节律更像你的节奏。</p>
                   </header>
-
-                  <section class="profile-card" aria-label="个人资料">
-                    <span class="profile-avatar">林</span>
-                    <div class="profile-copy">
-                      <h2>林墨</h2>
-                      <p>2026 级 · 视觉传达</p>
-                    </div>
-                    <span class="week-chip" id="profileWeek">第 11 周</span>
-                  </section>
 
                   <section class="settings-group" aria-labelledby="appearanceLabel">
                     <h2 class="group-label" id="appearanceLabel">外观</h2>
@@ -377,30 +368,9 @@
                       </button>
                       <button class="setting-row setting-row--action" type="button" data-data-tools>
                         <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"></use></svg></span>
-                        <span class="setting-copy"><b>备份与恢复</b><small>导入 / 导出课表数据</small></span>
+                        <span class="setting-copy"><b>备份与恢复</b><small>导入、导出与备份</small></span>
                         <svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
                       </button>
-                    </div>
-                  </section>
-
-                  <section class="settings-group" aria-labelledby="courseLabel">
-                    <h2 class="group-label" id="courseLabel">课程与提醒</h2>
-                    <div class="settings-card">
-                      <div class="setting-row">
-                        <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bell"></use></svg></span>
-                        <span class="setting-copy"><b>课前提醒</b><small>提前 10 分钟</small></span>
-                        <button class="switch" type="button" role="switch" aria-checked="true" data-pref="classReminder" aria-label="课前提醒"></button>
-                      </div>
-                      <div class="setting-row">
-                        <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-volume-off"></use></svg></span>
-                        <span class="setting-copy"><b>上课自动静音</b><small>进入教学楼后静音</small></span>
-                        <button class="switch" type="button" role="switch" aria-checked="false" data-pref="silentCampus" aria-label="上课自动静音"></button>
-                      </div>
-                      <div class="setting-row">
-                        <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sun"></use></svg></span>
-                        <span class="setting-copy"><b>每日概览</b><small>每天 08:00 轻提醒</small></span>
-                        <button class="switch" type="button" role="switch" aria-checked="true" data-pref="dailyBrief" aria-label="每日概览"></button>
-                      </div>
                     </div>
                   </section>
 
@@ -422,11 +392,6 @@
                         <span class="setting-copy"><b>发送课表到手表</b><small>蓝牙直连 · 不用登录</small></span>
                         <svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
                       </button>
-                      <div class="setting-row">
-                        <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-battery"></use></svg></span>
-                        <span class="setting-copy"><b>手腕省电</b><small>黑色像素不发光，无连续动画</small></span>
-                        <span class="locked-chip">始终开启</span>
-                      </div>
                     </div>
                   </section>
 
@@ -435,7 +400,7 @@
                     <div class="settings-card">
                       <div class="setting-row">
                         <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"></use></svg></span>
-                        <span class="setting-copy"><b>调试模式</b><small id="debugHint">开启后可快速预览动画</small></span>
+                        <span class="setting-copy"><b>调试模式</b><small id="debugHint">打开后显示动画实验室</small></span>
                         <button class="switch" type="button" role="switch" aria-checked="false" data-debug-toggle aria-label="调试模式"></button>
                       </div>
                     </div>
@@ -447,12 +412,12 @@
                       </button>
                       <button class="setting-row setting-row--action" type="button" data-debug-action="loading">
                         <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sparkles"></use></svg></span>
-                        <span class="setting-copy"><b>加载动画</b><small>M3 圆环 · 2.2 秒后自己收</small></span>
+                        <span class="setting-copy"><b>加载动画</b><small>圆形加载 · 2.2 秒后自动收起</small></span>
                         <svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
                       </button>
                       <button class="setting-row setting-row--action" type="button" data-debug-action="pages">
                         <span class="icon-tile icon-tile--small"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span>
-                        <span class="setting-copy"><b>页面转场</b><small>课表 → 日历 → 设置 自动走一遍</small></span>
+                        <span class="setting-copy"><b>页面转场</b><small>课表 → 日历 → 设置，自动演示一遍</small></span>
                         <svg class="row-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
                       </button>
                       <button class="setting-row setting-row--action" type="button" data-debug-action="ring">
@@ -479,7 +444,7 @@
                         </svg>
                       </span>
                       <div class="about-app-copy">
-                        <div class="about-title-row"><h3>节律</h3><span class="version">1.8.0</span></div>
+                        <div class="about-title-row"><h3>节律</h3><span class="version">1.9.0</span></div>
                         <p>为小屏和手表而生的课程表。进入即课表，少一点翻找，多一点从容。</p>
                       </div>
                     </div>
@@ -492,7 +457,7 @@
                         <span class="maker-person-copy">
                           <span class="maker-kicker">发起人 · 想做的事</span>
                           <span class="maker-name">shyoka<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-external"></use></svg></span>
-                          <span class="maker-bio">想出这个课程表该长什么样：进来就是课表，抬腕能看，电池别掉。</span>
+                          <span class="maker-bio">定下这个课表该长什么样：进来就是课表，抬腕能看，电池别掉。</span>
                         </span>
                       </a>
 
@@ -547,7 +512,7 @@
 
                   <p class="settings-footer">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"></use></svg>
-                    节律 1.8.0 · 数据仅存储在此设备
+                    节律 1.9.0 · 数据只存在这台设备
                   </p>
                 </div>
               </section>

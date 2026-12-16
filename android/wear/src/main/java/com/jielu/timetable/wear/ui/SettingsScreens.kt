@@ -858,6 +858,7 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
     val weeks = data?.term?.weeks ?: LocalOverrides.DEFAULT_TERM_WEEKS
     val today = LocalDate.now()
     val currentWeek = data?.weekOf(today) ?: 0
+    var hint by remember { mutableStateOf("") }
 
     ScrollColumn(
         state = rememberScalingLazyListState(),
@@ -871,7 +872,7 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
             ) {
                 Text(text = "学期与周次", style = MaterialTheme.typography.title3)
                 Text(
-                    text = "开学日决定单双周，改完立即生效",
+                    text = "开学日定单双周，周末数会一起收回课程",
                     style = MaterialTheme.typography.caption2,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
@@ -929,7 +930,10 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                StepButton("−", { ScheduleStore.setTermWeeks(weeks - 1) })
+                StepButton("−", {
+                    val synced = ScheduleStore.setTermWeeks(weeks - 1)
+                    hint = if (synced > 0) "已把 $synced 门课程的周次收进新学期" else ""
+                })
                 Text(
                     text = "$weeks 周",
                     style = MaterialTheme.typography.title2,
@@ -938,7 +942,10 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
                         .weight(1f)
                         .padding(horizontal = 6.dp)
                 )
-                StepButton("+", { ScheduleStore.setTermWeeks(weeks + 1) })
+                StepButton("+", {
+                    val synced = ScheduleStore.setTermWeeks(weeks + 1)
+                    hint = if (synced > 0) "已把 $synced 门课程的周次收进新学期" else ""
+                })
             }
         }
         item {
@@ -953,6 +960,17 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+        if (hint.isNotBlank()) {
+            item {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.caption2,
+                    color = MaterialTheme.colors.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
         item { BackChip("返回设置", onBack) }
     }
@@ -1002,10 +1020,12 @@ private fun PeriodsScreen(
                 label = { Text("添加一节") },
                 secondaryLabel = { Text("接在最后一节之后，默认 45 分钟") },
                 onClick = {
-                    hint = if (ScheduleStore.addPeriod()) {
-                        "已添加第 ${(data?.periods?.size ?: 0) + 1} 节"
-                    } else {
+                    val synced = ScheduleStore.addPeriod()
+                    hint = if (synced < 0) {
                         "时间排不下了，先改最后一节"
+                    } else {
+                        "已添加第 ${(data?.periods?.size ?: 0) + 1} 节" +
+                            if (synced > 0) " · $synced 门课程同步" else ""
                     }
                 }
             )
@@ -1015,8 +1035,8 @@ private fun PeriodsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("恢复默认作息") },
                 onClick = {
-                    ScheduleStore.setPeriods(LocalOverrides.DEFAULT_PERIODS)
-                    hint = "已恢复默认作息"
+                    val synced = ScheduleStore.setPeriods(LocalOverrides.DEFAULT_PERIODS)
+                    hint = "已恢复默认作息" + if (synced > 0) " · $synced 门课程同步" else ""
                 },
                 colors = ChipDefaults.secondaryChipColors()
             )
@@ -1069,8 +1089,11 @@ private fun PeriodEditScreen(
                 secondaryLabel = { Text("保存到这一节") },
                 onClick = {
                     if (valid) {
-                        ScheduleStore.updatePeriod(index, start, end)
-                        onDone("第 ${index + 1} 节已更新")
+                        val synced = ScheduleStore.updatePeriod(index, start, end)
+                        onDone(
+                            "第 ${index + 1} 节已更新" +
+                                if (synced > 0) " · $synced 门课程同步" else ""
+                        )
                     }
                 },
                 colors = ChipDefaults.primaryChipColors(
@@ -1094,8 +1117,12 @@ private fun PeriodEditScreen(
                     },
                     onClick = {
                         if (armed) {
-                            if (ScheduleStore.removePeriod(index)) {
-                                onDone("已删除第 ${index + 1} 节")
+                            val synced = ScheduleStore.removePeriod(index)
+                            if (synced >= 0) {
+                                onDone(
+                                    "已删除第 ${index + 1} 节" +
+                                        if (synced > 0) " · $synced 门课程同步" else ""
+                                )
                             }
                         } else {
                             armed = true

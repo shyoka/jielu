@@ -30,7 +30,9 @@ data class WearSettings(
     val palette: WearPalette = WearPalettes.clay,
     val hideFinished: Boolean = false,
     val showRing: Boolean = true,
-    val debug: Boolean = false
+    val debug: Boolean = false,
+    /** 首次运行提示是否已经看过；只看一次。 */
+    val firstRunSeen: Boolean = false
 )
 
 object SettingsStore {
@@ -39,6 +41,7 @@ object SettingsStore {
     private const val KEY_HIDE_FINISHED = "hideFinished"
     private const val KEY_SHOW_RING = "showRing"
     private const val KEY_DEBUG = "debug"
+    private const val KEY_FIRST_RUN = "firstRunSeen"
 
     private var appContext: Context? = null
 
@@ -53,7 +56,8 @@ object SettingsStore {
             palette = WearPalettes.byKey(prefs.getString(KEY_PALETTE, null)),
             hideFinished = prefs.getBoolean(KEY_HIDE_FINISHED, false),
             showRing = prefs.getBoolean(KEY_SHOW_RING, true),
-            debug = prefs.getBoolean(KEY_DEBUG, false)
+            debug = prefs.getBoolean(KEY_DEBUG, false),
+            firstRunSeen = prefs.getBoolean(KEY_FIRST_RUN, false)
         )
     }
 
@@ -75,6 +79,11 @@ object SettingsStore {
     fun setDebug(value: Boolean) {
         update { it.copy(debug = value) }
         persist { putBoolean(KEY_DEBUG, value) }
+    }
+
+    fun setFirstRunSeen() {
+        update { it.copy(firstRunSeen = true) }
+        persist { putBoolean(KEY_FIRST_RUN, true) }
     }
 
     private fun update(block: (WearSettings) -> WearSettings) {

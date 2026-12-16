@@ -214,40 +214,53 @@ object ScheduleStore {
         updateOverrides { it.copy(termStart = date.toString()) }
     }
 
-    fun setTermWeeks(weeks: Int) {
-        updateOverrides { it.copy(termWeeks = weeks.coerceIn(1, 60)) }
+    /** 改总周数；周次超出新学期的课程会被夹回 [1, weeks]，返回值是跟着改的课程数。 */
+    fun setTermWeeks(weeks: Int): Int {
+        val total = weeks.coerceIn(1, 60)
+        val before = _data.value?.courses.orEmpty()
+        val after = CourseSync.clampWeeks(before, total)
+        val changed = diffCourses(before, after)
+        updateOverrides { it.copy(termWeeks = total, courses = patchCourses(it.courses, changed)) }
+        return changed.size
     }
 
     /* ---------- 作息 ---------- */
 
-    fun setPeriods(periods: List<Period>) {
-        if (periods.isEmpty()) return
-        updateOverrides { it.copy(periods = periods) }
+    /**
+     * 保存整套作息，并把绑定了节次的课程一起重算上下课时间（和手机端同规则）。
+     * 返回跟着改的课程数。
+     */
+    fun setPeriods(periods: List<Period>): Int {
+        if (periods.isEmpty()) return 0
+        val before = _data.value?.courses.orEmpty()
+        val after = CourseSync.applyPeriods(before, periods)
+        val changed = diffCourses(before, after)
+        updateOverrides { it.copy(periods = periods, courses = patchCourses(it.courses, changed)) }
+        return changed.size
     }
 
-    fun updatePeriod(index: Int, start: String, end: String) {
+    /** 改一节的上下课时间；返回同步的课程数，-1 表示这一节不存在或时间不合法。 */
+    fun updatePeriod(index: Int, start: String, end: String): Int {
         val current = _data.value?.periods ?: LocalOverrides.DEFAULT_PERIODS
-        if (index !in current.indices) return
-        if (start >= end) return
+        if (index !in current.indices) return -1
+        if (start >= end) return -1
         val next = current.toMutableList()
         next[index] = Period(start, end)
-        setPeriods(next)
+        return setPeriods(next)
     }
 
-    /** 在最后一节后面接一节，时间推算见 [PeriodPlanner]。 */
-    fun addPeriod(): Boolean {
+    /** 在最后一节后面接一节，时间推算见 [PeriodPlanner]。返回同步的课程数，-1 表示排不下。 */
+    fun addPeriod(): Int {
         val current = _data.value?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
-        val next = PeriodPlanner.append(current) ?: return false
-        setPeriods(current + next)
-        return true
+        val next = PeriodPlanner.append(current) ?: return -1
+        return setPeriods(current + next)
     }
 
-    /** 删掉一节。至少留一节 —— 没有作息的课表没法加课。 */
-    fun removePeriod(index: Int): Boolean {
+    /** 删掉一节。至少留一节 —— 没有作息的课表没法加课。返回同步的课程数，-1 表示删不了。 */
+    fun removePeriod(index: Int): Int {
         val current = _data.value?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
-        val next = PeriodPlanner.removeAt(current, index) ?: return false
-        setPeriods(next)
-        return true
+        val next = PeriodPlanner.removeAt(current, index) ?: return -1
+        return setPeriods(next)
     }
 
     /* ---------- 课程 ---------- */
@@ -326,6 +339,25 @@ object ScheduleStore {
     private fun publish() {
         _data.value = LocalOverrides.merge(base, overrides)
         _localEdited.value = !overrides.isEmpty
+    }
+
+    /** 找出真正变了的课程（按 id 对齐）；没变的不写进覆盖层，免得白占一份。 */
+    private fun diffCourses(before: List<Course>, after: List<Course>): List<Course> {
+        if (before.isEmpty()) return emptyList()
+        val next = after.associateBy { it.id }
+        return before.mapNotNull { old -> next[old.id]?.takeIf { it != old } }
+    }
+
+    /**
+     * 把改动过的课程写回覆盖层：本机已有的替换，来自基线的追加。
+     * 覆盖层里课程是按 id 顶替基线的（见 LocalOverrides.merge）。
+     */
+    private fun patchCourses(current: List<Course>, changed: List<Course>): List<Course> {
+        if (changed.isEmpty()) return current
+        val byId = changed.associateBy { it.id }
+        val existing = current.mapTo(HashSet()) { it.id }
+        val replaced = current.map { byId[it.id] ?: it }
+        return replaced + changed.filter { it.id !in existing }
     }
 
     private val TONES = listOf("clay", "sage", "sky", "iris", "amber", "rose")

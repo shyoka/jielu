@@ -12,8 +12,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -32,9 +36,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.TimeText
 import com.jielu.timetable.wear.data.Course
@@ -176,6 +186,10 @@ fun WearApp() {
                         .padding(bottom = 6.dp)
                 )
 
+                if (!settings.firstRunSeen) {
+                    FirstRunHint(onDismiss = { SettingsStore.setFirstRunSeen() })
+                }
+
                 // 盖在 Pager 之上、TimeText 之下（同在 Scaffold 内容里，TimeText 后画）
                 StackLayer(
                     stack = overlay,
@@ -280,6 +294,57 @@ private fun PageDots(
                         )
                 )
             }
+        }
+    }
+}
+
+/**
+ * 首次启动提示，只弹一次。
+ *
+ * 冷启动时系统还在给应用做编译优化，低端表会卡上一阵，很容易被当成「这应用有问题」。
+ * 这里把原因和办法说清楚：放上充电座闲置一会儿，等系统编译完就顺畅了。
+ */
+@Composable
+private fun FirstRunHint(onDismiss: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // 半透明遮罩，同时吃掉所有触摸 —— 弹窗没关之前，底下的页面不能滑也不能点
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
+            .background(Color.Black.copy(alpha = 0.82f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "首次运行会有些卡顿",
+                style = MaterialTheme.typography.title2,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "这属于正常现象。放上充电座闲置一会儿，等系统完成编译后就会明显改善。",
+                style = MaterialTheme.typography.caption1,
+                color = JieluColors.Muted,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Chip(
+                modifier = Modifier.fillMaxWidth(0.72f),
+                label = { Text("知道了") },
+                onClick = onDismiss,
+                colors = ChipDefaults.primaryChipColors()
+            )
         }
     }
 }

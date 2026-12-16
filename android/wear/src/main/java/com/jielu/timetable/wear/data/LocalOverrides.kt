@@ -119,7 +119,11 @@ data class LocalOverrides(
                 ?: base?.periods?.takeIf { it.isNotEmpty() }
                 ?: DEFAULT_PERIODS
 
-            val kept = base?.courses.orEmpty().filterNot { it.id in overrides.deletedCourses }
+            // 同 id 的本地课程（改过作息 / 周次的基线课程）直接顶掉基线里那条
+            val patchedIds = overrides.courses.mapTo(HashSet()) { it.id }
+            val kept = base?.courses.orEmpty().filterNot {
+                it.id in overrides.deletedCourses || it.id in patchedIds
+            }
             val courses = if (overrides.courses.isEmpty()) kept else kept + overrides.courses
 
             // 本地在同一个「源日期」上新建了调整，基线那条让位
@@ -168,7 +172,9 @@ data class LocalOverrides(
                 weekStart = item.optInt("weekStart", 1).coerceAtLeast(1),
                 weekEnd = item.optInt("weekEnd", DEFAULT_TERM_WEEKS).coerceAtLeast(1),
                 parity = item.optString("parity", "all").takeIf { it in setOf("all", "odd", "even") } ?: "all",
-                note = item.optString("note")
+                note = item.optString("note"),
+                periodStart = item.optInt("periodStart", 0).takeIf { it > 0 },
+                periodEnd = item.optInt("periodEnd", 0).takeIf { it > 0 }
             )
         }
 
@@ -204,6 +210,8 @@ fun Course.toJson(): JSONObject = JSONObject().apply {
     put("weekEnd", weekEnd)
     put("parity", parity)
     put("note", note)
+    periodStart?.let { put("periodStart", it) }
+    periodEnd?.let { put("periodEnd", it) }
 }
 
 fun Adjustment.toJson(): JSONObject = JSONObject().apply {

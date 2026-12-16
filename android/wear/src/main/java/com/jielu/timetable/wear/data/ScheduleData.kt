@@ -22,7 +22,10 @@ data class Course(
     val weekStart: Int,
     val weekEnd: Int,
     val parity: String,    // all | odd | even
-    val note: String
+    val note: String,
+    /** 绑定的起止节次（1 起算）。有值时改作息要跟着重算上下课时间，与手机端一致。 */
+    val periodStart: Int? = null,
+    val periodEnd: Int? = null
 )
 
 data class Period(val start: String, val end: String)
@@ -169,7 +172,9 @@ data class ScheduleData(
                         weekEnd = item.optInt("weekEnd", term.weeks).coerceAtLeast(1),
                         parity = item.optString("parity", "all")
                             .takeIf { it in PARITIES } ?: "all",
-                        note = item.optString("note")
+                        note = item.optString("note"),
+                        periodStart = item.optInt("periodStart", 0).takeIf { it > 0 },
+                        periodEnd = item.optInt("periodEnd", 0).takeIf { it > 0 }
                     )
                 }
 

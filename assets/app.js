@@ -10,11 +10,6 @@
     iris: "鸢尾",
     tide: "海盐"
   };
-  const TOGGLE_MESSAGES = {
-    classReminder: ["课前提醒已开启", "课前提醒已关闭"],
-    silentCampus: ["上课自动静音已开启", "上课自动静音已关闭"],
-    dailyBrief: ["每日概览已开启", "每日概览已关闭"]
-  };
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -42,7 +37,6 @@
   const selectedTitle = $("#selectedTitle");
   const selectedMeta = $("#selectedMeta");
   const agendaList = $("#agendaList");
-  const profileWeek = $("#profileWeek");
   const paletteSwatches = $("#paletteSwatches");
   const paletteName = $("#paletteName");
   const themeSegmented = $("#themeSegmented");
@@ -57,10 +51,6 @@
   const state = {
     theme: ["auto", "light", "dark"].includes(initialPrefs.theme) ? initialPrefs.theme : "auto",
     palette: PALETTES[initialPrefs.palette] ? initialPrefs.palette : "clay",
-    toggles: Object.assign(
-      { classReminder: true, silentCampus: false, dailyBrief: true },
-      initialPrefs.toggles || {}
-    ),
     debug: Boolean(initialPrefs.debug),
     selectedDate: J.atMidnight(nowAtLoad),
     viewYear: nowAtLoad.getFullYear(),
@@ -114,11 +104,23 @@
         JSON.stringify({
           theme: state.theme,
           palette: state.palette,
-          toggles: state.toggles,
           debug: state.debug
         })
       );
     } catch (error) {}
+  }
+
+  function joinParts(parts, sep) {
+    return parts
+      .filter((part) => part !== null && part !== undefined && String(part).trim() !== "")
+      .map((part) => String(part).trim())
+      .join(sep);
+  }
+
+  function courseKicker(course) {
+    const kind = course.kind ? escapeHTML(course.kind) : "";
+    const credits = Number(course.credits) > 0 ? `${course.credits} 学分` : "";
+    return joinParts([kind, credits], " · ");
   }
 
   function weekLine(date) {
@@ -215,7 +217,6 @@
     if (introPaletteName) introPaletteName.textContent = PALETTES[state.palette];
     if (paletteName) paletteName.textContent = `${PALETTES[state.palette]} · Material You`;
 
-    syncWatchPalette();
     syncSystemBars(theme);
   }
 
@@ -254,16 +255,6 @@
     } catch (error) {}
   }
 
-  function syncWatchPalette() {
-    $$("iframe").forEach((frame) => {
-      try {
-        frame.contentWindow.postMessage(
-          { type: "jielu:appearance", palette: state.palette },
-          "*"
-        );
-      } catch (error) {}
-    });
-  }
 
   /* ---------- 开源信息 ---------- */
 
@@ -276,8 +267,8 @@
     license: "MIT",
     // 手表包单独发在 wear-* 的 tag 下。用 latest 会落到最近一次发布（多半是手机版），
     // 所以这里钉住手表自己的那一版；手表发新版时改这一行。
-    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.8.0",
-    version: "1.8.0"
+    wearRelease: "https://github.com/shyoka/jielu/releases/tag/v1.9.0",
+    version: "1.9.0"
   };
 
   function openExternal(url) {
@@ -399,7 +390,7 @@
       daySub.textContent = `${stats.count} 节课 · ${stats.range} · ${J.formatDuration(stats.minutes)}`;
     } else {
       const weekend = date.getDay() === 0 || date.getDay() === 6;
-      daySub.textContent = weekend ? "周末没有课" : `没有课程 · ${weekLabel}`;
+      daySub.textContent = weekend ? "周末没有课" : "这一天没有课";
     }
 
     if (isToday) {
@@ -451,7 +442,7 @@
     if (courses.length) {
       todayListSlot.innerHTML = `
         <div class="section-head">
-          <h3>${isToday ? "今日安排" : "当日安排"}</h3>
+          <h3>${isToday ? "今日课程" : "当日课程"}</h3>
           <div class="section-tools">
             <span class="section-meta">${stats.count} 节 · ${J.formatDuration(stats.minutes)}</span>
             <button class="section-add" type="button" data-add-course aria-label="添加课程" title="添加课程">${icon("plus")}</button>
@@ -528,12 +519,12 @@
       return `
         <article class="hero c-${first.tone}" role="button" tabindex="0" data-course-id="${first.id}" aria-label="查看${escapeHTML(first.name)}详情">
           <div class="hero-top">
-            <span class="status-pill"><span class="status-dot"></span>当日安排</span>
+            <span class="status-pill"><span class="status-dot"></span>当日课程</span>
             <span class="hero-time">${stats.range}</span>
           </div>
           <div class="hero-body">
             <div class="hero-copy">
-              <h2>${stats.count} 节课，慢慢来。</h2>
+              <h2>${stats.count} 节课</h2>
               <p class="hero-meta">${icon("clock")}${stats.start} 开始 <span class="meta-sep">·</span> ${escapeHTML(first.name)}</p>
             </div>
             <div class="hero-side"><div class="count-orb"><b>${stats.count}</b><span>节课</span></div></div>
@@ -561,7 +552,7 @@
           <div class="hero-body">
             <div class="hero-copy">
               <h2>${escapeHTML(current.name)}</h2>
-              <p class="hero-meta">${icon("pin")}${escapeHTML(current.room)} <span class="meta-sep">·</span> ${escapeHTML(current.teacher)}</p>
+              <p class="hero-meta">${icon("pin")}${joinParts([escapeHTML(current.room), escapeHTML(current.teacher)], ' <span class="meta-sep">·</span> ')}</p>
             </div>
             <div class="hero-side">${buildRing(progress, remaining, "分钟后下课", false)}</div>
           </div>
@@ -584,7 +575,7 @@
           <div class="hero-body">
             <div class="hero-copy">
               <h2>${escapeHTML(next.name)}</h2>
-              <p class="hero-meta">${icon("pin")}${escapeHTML(next.room)} <span class="meta-sep">·</span> ${escapeHTML(next.teacher)}</p>
+              <p class="hero-meta">${icon("pin")}${joinParts([escapeHTML(next.room), escapeHTML(next.teacher)], ' <span class="meta-sep">·</span> ')}</p>
             </div>
             <div class="hero-side">${buildRing(0, minutesUntil, "分钟后", true)}</div>
           </div>
@@ -601,18 +592,18 @@
     return `
       <article class="hero hero--quiet" aria-label="今天的课程已结束">
         <div class="hero-top">
-          <span class="status-pill"><span class="status-dot"></span>今日完成</span>
+          <span class="status-pill"><span class="status-dot"></span>今日课程结束</span>
           <span class="hero-time">${stats.end} 下课</span>
         </div>
         <div class="hero-body">
           <div class="hero-copy">
-            <h2>今天的课，结束啦。</h2>
+            <h2>今天的课结束了。</h2>
             <p class="hero-meta">${icon("check")}${stats.count} 节课 · ${J.formatDuration(stats.minutes)}</p>
           </div>
           <div class="hero-side"><div class="hero-symbol">${icon("check")}</div></div>
         </div>
         <div class="hero-foot hero-foot--plain">
-          <div class="hero-footline"><span class="ellipsis">${nextLine}</span><span>慢慢走</span></div>
+          <div class="hero-footline"><span class="ellipsis">${nextLine}</span><span>下课了</span></div>
         </div>
       </article>`;
   }
@@ -622,7 +613,7 @@
       return `
         <article class="hero hero--quiet" aria-label="课表还是空的">
           <div class="hero-top">
-            <span class="status-pill"><span class="status-dot"></span>新的开始</span>
+            <span class="status-pill"><span class="status-dot"></span>还没有课表</span>
             <span class="hero-time">${J.weekdayCN(date)}</span>
           </div>
           <div class="hero-body">
@@ -633,7 +624,7 @@
             <div class="hero-side"><div class="hero-symbol">${icon("book")}</div></div>
           </div>
           <div class="hero-foot hero-foot--plain">
-            <div class="hero-footline"><span>从一门课开始</span><span>慢慢来</span></div>
+            <div class="hero-footline"><span>从第一门课开始</span><span>慢慢来</span></div>
           </div>
         </article>`;
     }
@@ -642,23 +633,23 @@
     const nextLine = next
       ? `下一节 · ${formatDayLabel(next.date)} ${next.course.start} ${next.course.name}`
       : beforeTerm
-        ? "学期还没开始，先歇一歇"
-        : "学期课程已经结束";
+        ? "学期还没开始"
+        : "本学期课程已结束";
     return `
       <article class="hero hero--quiet" aria-label="${isToday ? "今天没有课程" : "这一天没有课程"}">
         <div class="hero-top">
-          <span class="status-pill"><span class="status-dot"></span>${isToday ? "今天休息" : "没有课程"}</span>
+          <span class="status-pill"><span class="status-dot"></span>${isToday ? "今天没有课" : "没有课程"}</span>
           <span class="hero-time">${J.weekdayCN(date)}</span>
         </div>
         <div class="hero-body">
           <div class="hero-copy">
-            <h2>${isToday ? "给自己留一点空白。" : "这一天没有课。"}</h2>
-            <p class="hero-meta">${icon("leaf")}把时间留给更重要的事</p>
+            <h2>${isToday ? "今天没有课。" : "这一天没有课。"}</h2>
+            <p class="hero-meta">${icon("leaf")}可以安排一下自己的时间</p>
           </div>
           <div class="hero-side"><div class="hero-symbol">${icon("leaf")}</div></div>
         </div>
         <div class="hero-foot hero-foot--plain">
-          <div class="hero-footline"><span class="ellipsis">${nextLine}</span><span>${isToday ? "好好休息" : "翻翻日历"}</span></div>
+          <div class="hero-footline"><span class="ellipsis">${nextLine}</span><span>${isToday ? "歇一歇" : "翻翻日历"}</span></div>
         </div>
       </article>`;
   }
@@ -681,9 +672,9 @@
           <span class="end">${course.end}</span>
         </span>
         <span class="course-body">
-          <span class="course-kicker">${escapeHTML(course.kind)}${kicker}</span>
+          <span class="course-kicker">${courseKicker(course)}${kicker}</span>
           <h4>${escapeHTML(course.name)}</h4>
-          <span class="course-meta">${escapeHTML(course.room)} <span>·</span> ${escapeHTML(course.teacher)}</span>
+          <span class="course-meta">${joinParts([escapeHTML(course.room), escapeHTML(course.teacher)], ' <span>·</span> ')}</span>
         </span>
         <span class="course-chev">${icon("chevron-right")}</span>
       </button>`;
@@ -700,17 +691,17 @@
     if (!days.length) {
       const blank = !J.getAllCourses().length;
       return `
-        <div class="section-head"><h3>接下来</h3><span class="section-meta">${blank ? "等待第一节课" : "学期尾声"}</span></div>
+        <div class="section-head"><h3>接下来</h3><span class="section-meta">${blank ? "还没有课程" : "本学期快结束了"}</span></div>
         <div class="agenda-empty">
           <span class="empty-orb">${icon(blank ? "book" : "sparkles")}</span>
-          <h4>${blank ? "课表还是空的" : "暂时没有新的课程"}</h4>
-          <p>${blank ? "添加第一门课程，节律就开始运转了。" : "给这段时间留一点呼吸，或者添加一门课。"}</p>
+          <h4>${blank ? "课表还是空的" : "接下来两周没有课"}</h4>
+          <p>${blank ? "添加第一门课程，节律就开始运转了。" : "可以添加一门课，或者把时间留给自己。"}</p>
           <button class="btn btn-tonal empty-action" type="button" data-add-course>${icon("plus")}添加课程</button>
         </div>`;
     }
 
     return `
-      <div class="section-head"><h3>接下来</h3><span class="section-meta">下一段节奏</span></div>
+      <div class="section-head"><h3>接下来</h3><span class="section-meta">未来两周</span></div>
       <div class="upcoming-list">
         ${days
           .map(
@@ -804,7 +795,7 @@
                   <span class="agenda-accent"></span>
                   <span class="agenda-copy">
                     <h4>${escapeHTML(course.name)}${isCurrent ? '<span class="now-tag">现在</span>' : ""}</h4>
-                    <p>${escapeHTML(course.room)} · ${escapeHTML(course.teacher)}</p>
+                    <p>${joinParts([escapeHTML(course.room), escapeHTML(course.teacher)], " · ")}</p>
                   </span>
                   ${icon("chevron-right")}
                 </button>`;
@@ -822,15 +813,14 @@
     const now = new Date();
     const week = J.getWeekNumber(now);
     const term = J.getTerm();
-    const parity = J.getWeekParity(now);
-    profileWeek.textContent =
-      week < 1 ? "假期" : week > term.weeks ? "学期结束" : `第 ${week} 周${parity ? ` · ${parity}` : ""}`;
 
     const courseCountLabel = $("#courseCountLabel");
     if (courseCountLabel) {
       const all = J.getAllCourses();
       const credits = all.reduce((sum, course) => sum + (Number(course.credits) || 0), 0);
-      courseCountLabel.textContent = `${all.length} 门课程 · ${credits} 学分`;
+      courseCountLabel.textContent = credits > 0
+        ? `${all.length} 门课程 · ${credits} 学分`
+        : `${all.length} 门课程`;
     }
     const periodSummary = $("#periodSummary");
     if (periodSummary) {
@@ -857,12 +847,6 @@
     $$("[data-theme-mode]", themeSegmented).forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.themeMode === state.theme));
     });
-    $$("[data-pref]").forEach((button) => {
-      const key = button.dataset.pref;
-      if (key in state.toggles) {
-        button.setAttribute("aria-checked", String(Boolean(state.toggles[key])));
-      }
-    });
 
     const debugToggle = $("[data-debug-toggle]");
     if (debugToggle) {
@@ -874,7 +858,7 @@
     }
     const debugHint = $("#debugHint");
     if (debugHint) {
-      debugHint.textContent = state.debug ? "动画实验室已展开" : "开启后可快速预览动画";
+      debugHint.textContent = state.debug ? "动画实验室已展开" : "打开后显示动画实验室";
     }
   }
 
@@ -967,7 +951,7 @@
     openSheet(`
       <div class="c-${course.tone}">
         <div class="sheet-kicker-row">
-          <span class="sheet-kicker">${escapeHTML(course.kind)} · ${course.credits} 学分</span>
+          <span class="sheet-kicker">${courseKicker(course)}</span>
           <span class="sheet-head-actions">
             <button class="sheet-icon-btn" type="button" data-edit-course="${course.id}" aria-label="编辑课程">${icon("edit")}</button>
             <button class="sheet-close" type="button" data-close-sheet aria-label="关闭">${icon("x")}</button>
@@ -986,8 +970,8 @@
         </div>
 
         <div class="sheet-detail-grid">
-          <div class="sheet-detail">${icon("pin")}<span><small>上课地点</small><b>${escapeHTML(course.room)}</b></span></div>
-          <div class="sheet-detail">${icon("user")}<span><small>授课教师</small><b>${escapeHTML(course.teacher)}</b></span></div>
+          <div class="sheet-detail">${icon("pin")}<span><small>上课地点</small><b>${escapeHTML(course.room) || "未填写"}</b></span></div>
+          <div class="sheet-detail">${icon("user")}<span><small>授课教师</small><b>${escapeHTML(course.teacher) || "未填写"}</b></span></div>
         </div>
 
         ${
@@ -998,11 +982,6 @@
         </div>`
             : ""
         }
-
-        <div class="sheet-actions">
-          <button class="btn btn-primary" type="button" data-sheet-action="reminder">${icon("bell")}加入提醒</button>
-          <button class="btn btn-tonal" type="button" data-sheet-action="materials">${icon("book")}课程资料</button>
-        </div>
       </div>
     `);
   }
@@ -1088,7 +1067,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
     const parity = course ? course.parity : "all";
     const tone = course ? course.tone : "clay";
     const title = isEdit ? "编辑课程" : "添加课程";
-    const kicker = isEdit ? "调整这门课的时间与周次" : `${dayName(day)} · 建立一段新节奏`;
+    const kicker = isEdit ? "调整这门课的时间与周次" : `${dayName(day)} · 新建一门课`;
 
     openSheet(`
       <form class="course-form" id="courseForm" data-course-id="${isEdit ? course.id : ""}" novalidate>
@@ -1122,7 +1101,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
         </div>
 
         <div class="field">
-          <span class="field-label">按节次填写 <small>选完会覆盖上面的时间</small></span>
+          <span class="field-label">按节次填写 <small>选完会自动填好上面的时间</small></span>
           <div class="period-pick">
             <select class="text-input select-input" name="periodStart" id="coursePeriodStart" aria-label="起始节">${periodStartOptionsHTML(course)}</select>
             <span class="period-sep">–</span>
@@ -1216,11 +1195,11 @@ function applyPeriodSelection(form, startIndex, endIndex) {
     const endPeriod = Number(data.get("periodEnd")) || 0;
 
     if (!name) {
-      fail("先给课程起个名字吧。");
+      fail("请填写课程名称。");
       return;
     }
     if (!J.isValidTime(start) || !J.isValidTime(end)) {
-      fail("时间格式看起来不对。");
+      fail("时间格式不对。");
       return;
     }
     if (J.toMinutes(end) <= J.toMinutes(start)) {
@@ -1363,7 +1342,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       }</h2>
       <p class="sheet-subline">${
         manageSelect
-          ? `已选 ${manageSelected.size} 门 · 点按切换`
+          ? `已选 ${manageSelected.size} 门 · 点一下切换`
           : `${courses.length} 门课程 · ${courses.reduce(
               (sum, course) => sum + (Number(course.credits) || 0),
               0
@@ -1515,7 +1494,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       showSnackbar(kind === "swap" ? "调课已生效" : "已标记放假");
     } catch (error) {
       if (errorEl) {
-        errorEl.textContent = error.message || "保存失败";
+        errorEl.textContent = error.message || "保存失败，请重试";
         errorEl.hidden = false;
       }
     }
@@ -1577,7 +1556,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
     if (errorEl) errorEl.hidden = true;
     if (!periods.length) {
       if (errorEl) {
-        errorEl.textContent = "至少保留一节课。";
+        errorEl.textContent = "至少保留一节。";
         errorEl.hidden = false;
       }
       return;
@@ -1585,14 +1564,14 @@ function applyPeriodSelection(form, startIndex, endIndex) {
     for (let index = 0; index < periods.length; index += 1) {
       if (!J.isValidTime(periods[index].start) || !J.isValidTime(periods[index].end)) {
         if (errorEl) {
-          errorEl.textContent = `第 ${index + 1} 节的时间不完整。`;
+          errorEl.textContent = `第 ${index + 1} 节的时间没填完。`;
           errorEl.hidden = false;
         }
         return;
       }
       if (J.toMinutes(periods[index].end) <= J.toMinutes(periods[index].start)) {
         if (errorEl) {
-          errorEl.textContent = `第 ${index + 1} 节的下课时间需要晚于上课时间。`;
+          errorEl.textContent = `第 ${index + 1} 节的下课时间要晚于上课时间。`;
           errorEl.hidden = false;
         }
         return;
@@ -1683,7 +1662,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
         <span class="sheet-kicker">备份与恢复</span>
         <button class="sheet-close" type="button" data-close-sheet aria-label="关闭">${icon("x")}</button>
       </div>
-      <h2 class="sheet-title" id="sheetTitle">把课表握在手里</h2>
+      <h2 class="sheet-title" id="sheetTitle">把课表收好</h2>
       <p class="sheet-subline">数据只在本机，导出或复制即备份</p>
 
       <p class="form-hint">下面是一份完整的课表 JSON。可以导出成文件——手表上不用剪贴板也能整份导入；也可以复制保存，换设备时粘贴回来。</p>
@@ -1715,7 +1694,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
     try {
       copied = document.execCommand("copy");
     } catch (error) {}
-    showSnackbar(copied ? "已复制，粘贴到备忘录即可备份" : "已全选，请长按手动复制");
+    showSnackbar(copied ? "已复制，存到备忘录即可备份" : "已全选，请长按手动复制");
   }
 
   function importDataFromSheet() {
@@ -1750,7 +1729,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       exported = J.exportData();
     } catch (error) {}
     if (!exported) {
-      showSnackbar("导出失败，课表是空的");
+      showSnackbar("没有可导出的内容");
       return;
     }
     const name = exportFileName();
@@ -1838,19 +1817,10 @@ function applyPeriodSelection(form, startIndex, endIndex) {
 
   /* ---------- 数据刷新 ---------- */
 
-  function syncWatchData() {
-    $$("iframe").forEach((frame) => {
-      try {
-        frame.contentWindow.postMessage({ type: "jielu:data" }, "*");
-      } catch (error) {}
-    });
-  }
-
   function refreshAll() {
     renderToday({ resetScroll: false });
     renderCalendar();
     renderSettingsDynamic();
-    syncWatchData();
   }
 
   function openDesignNotes() {
@@ -1904,7 +1874,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
     state.debug = !state.debug;
     savePrefs();
     renderSettingsDynamic();
-    showSnackbar(state.debug ? "调试模式已开启 · 动画实验室在下面" : "调试模式已关闭");
+    showSnackbar(state.debug ? "调试模式已开启 · 动画实验室在下方" : "调试模式已关闭");
   }
 
   function runDebugAction(action) {
@@ -2181,17 +2151,6 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       button.addEventListener("click", () => setPalette(button.dataset.introPalette, true));
     });
 
-    $$("[data-pref]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const key = button.dataset.pref;
-        if (!(key in state.toggles)) return;
-        state.toggles[key] = !state.toggles[key];
-        button.setAttribute("aria-checked", String(state.toggles[key]));
-        savePrefs();
-        const messages = TOGGLE_MESSAGES[key];
-        if (messages) showSnackbar(messages[state.toggles[key] ? 0 : 1]);
-      });
-    });
 
     $$("[data-open-notes]").forEach((button) => {
       button.addEventListener("click", openDesignNotes);
@@ -2212,7 +2171,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       button.addEventListener("click", () => {
         const bridge = window.JieluNative;
         if (!bridge || typeof bridge.sendToWatch !== "function") {
-          showSnackbar("网页版不能直连手表，请用安装版");
+          showSnackbar("网页版不能连接手表，请用安装版");
           return;
         }
         try {
@@ -2246,8 +2205,8 @@ function applyPeriodSelection(form, startIndex, endIndex) {
           return;
         }
         const messages = {
-          privacy: "课程与偏好仅保存在本机，不会上传。",
-          feedback: "谢谢你的反馈，这一版还在继续打磨。"
+          privacy: "课程和偏好只保存在本机，不会上传。",
+          feedback: "谢谢你的反馈，这一版还在打磨。"
         };
         showSnackbar(messages[button.dataset.info]);
       });
@@ -2436,7 +2395,7 @@ function applyPeriodSelection(form, startIndex, endIndex) {
       if (removePeriod) {
         const rows = $$("[data-period-row]", sheetBody);
         if (rows.length <= 1) {
-          showSnackbar("至少保留一节课");
+          showSnackbar("至少保留一节");
           return;
         }
         removePeriod.closest("[data-period-row]").remove();
@@ -2487,16 +2446,6 @@ function applyPeriodSelection(form, startIndex, endIndex) {
         return;
       }
 
-      const action = event.target.closest("[data-sheet-action]");
-      if (!action) return;
-      if (action.dataset.sheetAction === "reminder") {
-        if (action.dataset.done === "true") return;
-        action.dataset.done = "true";
-        action.innerHTML = `${icon("check")}提醒已设置`;
-        showSnackbar("将在课前 10 分钟提醒你");
-      } else if (action.dataset.sheetAction === "materials") {
-        showSnackbar("课程资料将在课程平台中打开");
-      }
     });
 
     sheetBody.addEventListener("submit", (event) => {
@@ -2633,13 +2582,13 @@ function applyPeriodSelection(form, startIndex, endIndex) {
   function setPalette(palette, announce) {
     if (!PALETTES[palette]) return;
     if (state.palette === palette) {
-      if (announce) showSnackbar(`已经是${PALETTES[palette]}色`);
+      if (announce) showSnackbar(`当前已是${PALETTES[palette]}色`);
       return;
     }
     state.palette = palette;
     applyAppearance();
     savePrefs();
-    if (announce) showSnackbar(`主题色已换成${PALETTES[palette]}`);
+    if (announce) showSnackbar(`已换成${PALETTES[palette]}色`);
   }
 
   function changeMonth(delta) {
