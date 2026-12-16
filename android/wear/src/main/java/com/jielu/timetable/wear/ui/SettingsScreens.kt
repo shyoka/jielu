@@ -426,11 +426,6 @@ private fun SettingsHome(
                         style = MaterialTheme.typography.title3,
                         color = MaterialTheme.colors.primary
                     )
-                    Text(
-                        text = "发起人 · 点开 GitHub",
-                        style = MaterialTheme.typography.caption2,
-                        color = JieluColors.Muted
-                    )
                 }
             }
         }
@@ -446,9 +441,10 @@ private fun SettingsHome(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "由 WorkBuddy 设计与编码",
+                    text = "由 DeepSeek 和 MiniMax 编译",
                     style = MaterialTheme.typography.caption2,
-                    color = JieluColors.Muted
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
                 )
                 Text(
                     text = "节律 ${BuildConfig.VERSION_NAME} · MIT",
