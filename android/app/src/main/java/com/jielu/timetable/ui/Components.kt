@@ -135,7 +135,7 @@ fun WaveProgressRing(
     // 进入这一节课时从 0 长到当前进度，之后每分钟的小变化只做短补间，不重播
     LaunchedEffect(restartKey) {
         animated.snapTo(0f)
-        wave.snapTo(1.4f)
+        wave.snapTo(1.0f)
         animated.animateTo(
             latest.value.coerceIn(0f, 1f),
             tween(1100, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
@@ -151,7 +151,7 @@ fun WaveProgressRing(
         while (true) {
             delay(6000)
             if (wave.value <= 0.02f) {
-                wave.animateTo(1.05f, tween(300, easing = LinearEasing))
+                wave.animateTo(0.7f, tween(300, easing = LinearEasing))
                 wave.animateTo(0f, tween(1500, easing = LinearEasing))
             }
         }
@@ -167,14 +167,15 @@ fun WaveProgressRing(
         if (p <= 0.004f) return@Canvas
         val sweep = 360f * p
         val steps = (sweep / 3f).toInt().coerceAtLeast(8)
-        val amplitude = wave.value * stroke * 0.9f
+        // 波幅压到半径方向不到 3dp：只是表面轻轻荡一下，不再把圆环拧成波浪线
+        val amplitude = wave.value * stroke * 0.34f
         val path = Path()
         for (i in 0..steps) {
             val frac = i / steps.toFloat()
             val angle = -90f + sweep * frac
             val rad = Math.toRadians(angle.toDouble())
             val wobble = if (amplitude > 0.01f) {
-                sin(rad * 9.0 - phase.toDouble()).toFloat() * amplitude * frac
+                sin(rad * 6.5 - phase.toDouble()).toFloat() * amplitude * frac
             } else 0f
             val r = radius + wobble
             val x = center.x + cos(rad).toFloat() * r
