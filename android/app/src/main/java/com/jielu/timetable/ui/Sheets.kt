@@ -1,0 +1,1022 @@
+package com.jielu.timetable.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jielu.timetable.BuildConfig
+import com.jielu.timetable.data.Adjustment
+import com.jielu.timetable.data.Course
+import com.jielu.timetable.data.Period
+import com.jielu.timetable.data.ScheduleData
+import com.jielu.timetable.data.ScheduleStore
+import com.jielu.timetable.data.weekdayCN
+import java.time.LocalDate
+
+/** 手机端所有二级面板的统一入口。 */
+sealed interface SheetHost {
+    data class CourseDetail(val course: Course, val date: LocalDate) : SheetHost
+    data class CourseEdit(val course: Course?, val date: LocalDate?) : SheetHost
+    data object Courses : SheetHost
+    data object Adjust : SheetHost
+    data class AdjustEdit(val kind: String) : SheetHost
+    data object Periods : SheetHost
+    data object Term : SheetHost
+    data object Backup : SheetHost
+    data object Debug : SheetHost
+    data object About : SheetHost
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SheetLayer(
+    sheet: SheetHost?,
+    onDismiss: () -> Unit,
+    onReplace: (SheetHost?) -> Unit,
+    onToast: (String) -> Unit,
+    onDebugLoading: () -> Unit
+) {
+    if (sheet == null) return
+    val data by ScheduleStore.data.collectAsState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 620.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            when (sheet) {
+                is SheetHost.CourseDetail -> CourseDetailContent(
+                    course = sheet.course,
+                    date = sheet.date,
+                    onEdit = { onReplace(SheetHost.CourseEdit(sheet.course, sheet.date)) },
+                    onDelete = {
+                        ScheduleStore.deleteCourses(setOf(sheet.course.id))
+                        onToast("课程已删除")
+                        onDismiss()
+                    },
+                    onClose = onDismiss
+                )
+                is SheetHost.CourseEdit -> CourseEditContent(
+                    course = sheet.course,
+                    date = sheet.date,
+                    onClose = onDismiss,
+                    onToast = onToast
+                )
+                SheetHost.Courses -> CoursesContent(
+                    data = data,
+                    onEdit = { onReplace(SheetHost.CourseEdit(it, null)) },
+                    onNew = { onReplace(SheetHost.CourseEdit(null, null)) },
+                    onClose = onDismiss
+                )
+                SheetHost.Adjust -> AdjustContent(
+                    data = data,
+                    onNew = { onReplace(SheetHost.AdjustEdit(it)) },
+                    onToast = onToast,
+                    onClose = onDismiss
+                )
+                is SheetHost.AdjustEdit -> AdjustEditContent(
+                    kind = sheet.kind,
+                    onClose = onDismiss,
+                    onToast = onToast
+                )
+                SheetHost.Periods -> PeriodsContent(data = data, onToast = onToast, onClose = onDismiss)
+                SheetHost.Term -> TermContent(data = data, onToast = onToast, onClose = onDismiss)
+                SheetHost.Backup -> BackupContent(data = data, onToast = onToast, onClose = onDismiss)
+                SheetHost.Debug -> DebugContent(onDebugLoading = onDebugLoading, onClose = onDismiss)
+                SheetHost.About -> AboutContent(onToast = onToast, onClose = onDismiss)
+            }
+        }
+    }
+}
+
+/* ---------- 通用零件 ---------- */
+
+@Composable
+private fun SheetTitle(kicker: String, title: String, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(kicker, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "关闭") }
+    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.SemiBold
+    )
+    Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun FormField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String = "",
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, fontSize = 12.sp) },
+        placeholder = { if (placeholder.isNotBlank()) Text(placeholder, fontSize = 13.sp) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+            .border(1.dp, if (selected) scheme.secondaryContainer else scheme.outlineVariant, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun Picker(
+    label: String,
+    value: String,
+    options: List<String>,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(
+            onClick = { open = true },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "$label：$value",
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEachIndexed { index, item ->
+                DropdownMenuItem(
+                    text = { Text(item, fontSize = 13.sp) },
+                    onClick = { open = false; onPick(index) }
+                )
+            }
+        }
+    }
+}
+
+private fun normalizeTime(raw: String): String? {
+    val m = Regex("^(\\d{1,2}):(\\d{2})$").find(raw.trim()) ?: return null
+    val hour = m.groupValues[1].toInt()
+    val minute = m.groupValues[2].toInt()
+    if (hour > 23 || minute > 59) return null
+    return "%02d:%02d".format(hour, minute)
+}
+
+private fun courseKicker(course: Course): String {
+    val parts = mutableListOf<String>()
+    if (course.kind.isNotBlank()) parts += course.kind
+    if (course.credits > 0) parts += "${course.credits} 学分"
+    return parts.joinToString(" · ")
+}
+
+private fun weekLabel(course: Course): String {
+    val range = if (course.weekStart == course.weekEnd) "第 ${course.weekStart} 周" else "${course.weekStart}–${course.weekEnd} 周"
+    val parity = when (course.parity) {
+        "odd" -> " · 单周"
+        "even" -> " · 双周"
+        else -> ""
+    }
+    val period = if (course.periodStart != null) {
+        if (course.periodStart == course.periodEnd) " · 第 ${course.periodStart} 节"
+        else " · 第 ${course.periodStart}–${course.periodEnd} 节"
+    } else ""
+    return "$range$parity$period"
+}
+
+/* ---------- 课程详情 ---------- */
+
+@Composable
+private fun CourseDetailContent(
+    course: Course,
+    date: LocalDate,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var armed by remember(course.id) { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    SheetTitle(courseKicker(course).ifBlank { "课程" }, course.name, onClose)
+    Text(
+        "${course.start} – ${course.end} · ${weekLabel(course)}",
+        fontSize = 13.sp,
+        color = scheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        DetailBox("上课地点", course.room.ifBlank { "未填写" }, Modifier.weight(1f))
+        DetailBox("授课教师", course.teacher.ifBlank { "未填写" }, Modifier.weight(1f))
+    }
+    if (course.note.isNotBlank()) {
+        Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(scheme.surfaceContainerHigh)
+                .padding(14.dp)
+        ) {
+            Text("备注", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text(course.note, fontSize = 14.sp)
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = onEdit,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("编辑") }
+        OutlinedButton(
+            onClick = { if (armed) onDelete() else armed = true },
+            shape = RoundedCornerShape(20.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (armed) scheme.onPrimary else scheme.error),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (armed) Modifier.background(scheme.primary, RoundedCornerShape(20.dp)) else Modifier)
+        ) { Text(if (armed) "再点一次删除" else "删除", fontSize = 13.sp) }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "${date.monthValue} 月 ${date.dayOfMonth} 日 · ${weekdayCN(date)}",
+        fontSize = 11.sp,
+        color = scheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun DetailBox(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(14.dp)
+    ) {
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(value, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/* ---------- 课程编辑 ---------- */
+
+private val TONE_KEYS = listOf("clay", "sage", "sky", "iris", "amber", "rose")
+private val TONE_NAMES = mapOf(
+    "clay" to "陶土", "sage" to "苔绿", "sky" to "天蓝", "iris" to "鸢尾", "amber" to "琥珀", "rose" to "玫红"
+)
+
+@Composable
+private fun CourseEditContent(
+    course: Course?,
+    date: LocalDate?,
+    onClose: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val data = ScheduleStore.data.value
+    val scheme = MaterialTheme.colorScheme
+    val termWeeks = data?.term?.weeks ?: 18
+    val periods = data?.periods.orEmpty()
+
+    var name by remember { mutableStateOf(course?.name ?: "") }
+    var day by remember {
+        mutableStateOf(course?.day ?: ((date?.dayOfWeek?.value ?: 1) % 7))
+    }
+    var start by remember { mutableStateOf(course?.start ?: periods.firstOrNull()?.start ?: "08:00") }
+    var end by remember { mutableStateOf(course?.end ?: periods.firstOrNull()?.end ?: "09:40") }
+    var periodStart by remember { mutableStateOf(course?.periodStart ?: 0) }
+    var periodEnd by remember { mutableStateOf(course?.periodEnd ?: 0) }
+    var room by remember { mutableStateOf(course?.room ?: "") }
+    var teacher by remember { mutableStateOf(course?.teacher ?: "") }
+    var kind by remember { mutableStateOf(course?.kind ?: "") }
+    var credits by remember { mutableStateOf(course?.credits?.let { if (it > 0) it.toString() else "" } ?: "") }
+    var weekStart by remember { mutableStateOf(course?.weekStart ?: 1) }
+    var weekEnd by remember { mutableStateOf(course?.weekEnd ?: termWeeks) }
+    var parity by remember { mutableStateOf(course?.parity ?: "all") }
+    var tone by remember { mutableStateOf(course?.tone?.takeIf { it in TONE_KEYS } ?: "clay") }
+    var note by remember { mutableStateOf(course?.note ?: "") }
+    var error by remember { mutableStateOf("") }
+    var conflict by remember { mutableStateOf("") }
+
+    SheetTitle(if (course == null) "新课程" else "编辑课程", if (course == null) "添加课程" else "编辑课程", onClose)
+
+    FormField("课程名称", name, { name = it }, "例如：高等数学 A")
+    Spacer(Modifier.height(10.dp))
+    Text("星期", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        listOf("一" to 1, "二" to 2, "三" to 3, "四" to 4, "五" to 5, "六" to 6, "日" to 0).forEach { (label, value) ->
+            SelectChip(label, day == value) { day = value }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormField("上课", start, { start = it; periodStart = 0; periodEnd = 0 }, "08:00", Modifier.weight(1f))
+        FormField("下课", end, { end = it; periodStart = 0; periodEnd = 0 }, "08:45", Modifier.weight(1f))
+    }
+    if (periods.isNotEmpty()) {
+        Spacer(Modifier.height(8.dp))
+        val periodOptions = listOf("不绑定") + periods.indices.map { "第 ${it + 1} 节 · ${periods[it].start}" }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Picker(
+                label = "起始节",
+                value = if (periodStart > 0) "第 $periodStart 节" else "不绑定",
+                options = periodOptions,
+                onPick = { index ->
+                    if (index == 0) {
+                        periodStart = 0
+                        periodEnd = 0
+                    } else {
+                        periodStart = index
+                        if (periodEnd < periodStart) periodEnd = periodStart
+                        val p = periods.getOrNull(index - 1)
+                        if (p != null) {
+                            start = p.start
+                            val e = periods.getOrNull((periodEnd.takeIf { it >= periodStart } ?: index) - 1)
+                            if (e != null) end = e.end
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            Picker(
+                label = "结束节",
+                value = if (periodEnd > 0) "第 $periodEnd 节" else "未选",
+                options = periodOptions,
+                onPick = { index ->
+                    if (index == 0) {
+                        periodStart = 0
+                        periodEnd = 0
+                    } else {
+                        periodEnd = index
+                        if (periodStart == 0) periodStart = index
+                        val s = periods.getOrNull(periodStart - 1)
+                        val e = periods.getOrNull(index - 1)
+                        if (s != null) start = s.start
+                        if (e != null) end = e.end
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormField("上课地点", room, { room = it }, "教学楼 201", Modifier.weight(1f))
+        FormField("授课教师", teacher, { teacher = it }, "教师姓名", Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormField("课程类型", kind, { kind = it }, "专业必修", Modifier.weight(1f))
+        FormField("学分", credits, { credits = it.filter { c -> c.isDigit() || c == '.' } }, "2", Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(10.dp))
+    Text("上课周次", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+    Spacer(Modifier.height(6.dp))
+    val weekOptions = (1..termWeeks.coerceAtLeast(1)).map { "第 $it 周" }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Picker("起始", "第 $weekStart 周", weekOptions, { weekStart = it + 1 }, Modifier.weight(1f))
+        Picker("结束", "第 $weekEnd 周", weekOptions, { weekEnd = it + 1 }, Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("all" to "每周", "odd" to "单周", "even" to "双周").forEach { (key, label) ->
+            SelectChip(label, parity == key) { parity = key }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Text("课程颜色", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TONE_KEYS.forEach { key ->
+            val active = tone == key
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(courseColor(key, false))
+                    .then(if (active) Modifier.border(2.5.dp, scheme.onSurface, CircleShape) else Modifier)
+                    .clickable { tone = key }
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    FormField("备注（可选）", note, { note = it }, "本周要带的东西、作业提醒……")
+    if (error.isNotBlank()) {
+        Spacer(Modifier.height(8.dp))
+        Text(error, color = scheme.error, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+            Text("取消")
+        }
+        Button(
+            onClick = {
+                error = ""
+                if (name.isBlank()) {
+                    error = "请填写课程名称。"
+                    return@Button
+                }
+                val s = normalizeTime(start)
+                val e = normalizeTime(end)
+                if (s == null || e == null) {
+                    error = "时间格式不对，请用 08:00 这样的写法。"
+                    return@Button
+                }
+                if (s >= e) {
+                    error = "下课时间要晚于上课时间。"
+                    return@Button
+                }
+                if (weekStart > weekEnd) {
+                    error = "起始周不能晚于结束周。"
+                    return@Button
+                }
+                val ws = weekStart.coerceIn(1, termWeeks)
+                val we = weekEnd.coerceIn(ws, termWeeks)
+                val id = course?.id ?: ScheduleStore.newCourseId()
+                val built = Course(
+                    id = id,
+                    name = name.trim(),
+                    day = day,
+                    start = s,
+                    end = e,
+                    room = room.trim(),
+                    teacher = teacher.trim(),
+                    kind = kind.trim(),
+                    tone = tone,
+                    credits = credits.toDoubleOrNull() ?: 0.0,
+                    weekStart = ws,
+                    weekEnd = we,
+                    parity = parity,
+                    note = note.trim(),
+                    periodStart = periodStart.takeIf { it > 0 && periodEnd > 0 },
+                    periodEnd = periodEnd.takeIf { it > 0 && periodStart > 0 }
+                )
+                val list = ScheduleStore.data.value?.courses.orEmpty()
+                val clash = list.firstOrNull { other ->
+                    other.id != built.id &&
+                        other.day == built.day &&
+                        overlapWeeks(other, built) &&
+                        parityOverlap(other.parity, built.parity) &&
+                        ScheduleData.minutesOf(other.start) < ScheduleData.minutesOf(built.end) &&
+                        ScheduleData.minutesOf(built.start) < ScheduleData.minutesOf(other.end)
+                }
+                if (clash != null && conflict != clash.name) {
+                    conflict = clash.name
+                    error = "与「${clash.name}」时间重叠，再点一次保存仍要继续。"
+                    return@Button
+                }
+                if (course == null) ScheduleStore.addCourse(built) else ScheduleStore.updateCourse(built)
+                onToast(if (course == null) "课程已添加" else "课程已更新")
+                onClose()
+            },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text(if (course == null) "添加课程" else "保存修改") }
+    }
+}
+
+private fun parityOverlap(a: String, b: String): Boolean = a == "all" || b == "all" || a == b
+
+private fun overlapWeeks(a: Course, b: Course): Boolean =
+    maxOf(a.weekStart, b.weekStart) <= minOf(a.weekEnd, b.weekEnd)
+
+/* ---------- 课程管理 ---------- */
+
+@Composable
+private fun CoursesContent(
+    data: ScheduleData?,
+    onEdit: (Course) -> Unit,
+    onNew: () -> Unit,
+    onClose: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val courses = remember(data) {
+        data?.courses.orEmpty().sortedWith(compareBy({ it.day }, { it.start }))
+    }
+    SheetTitle("我的课表", "课程管理（${courses.size} 门）", onClose)
+    Button(onClick = onNew, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("添加课程")
+    }
+    Spacer(Modifier.height(10.dp))
+    courses.forEach { course ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable { onEdit(course) }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(courseColor(course.tone, scheme.surface.isDarkSurface()))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(course.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${weekdayCN(LocalDate.of(2026, 1, 5).plusDays(((course.day + 6) % 7).toLong()))} ${course.start}–${course.end}",
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/* ---------- 调休 ---------- */
+
+private fun adjustmentTitle(a: Adjustment): String {
+    val from = runCatching { LocalDate.parse(a.from) }.getOrNull() ?: return a.from
+    return if (a.kind == "off") {
+        "${from.monthValue}/${from.dayOfMonth} ${weekdayCN(from)} · 放假"
+    } else {
+        val to = runCatching { LocalDate.parse(a.to) }.getOrNull()
+        "${from.monthValue}/${from.dayOfMonth} ${weekdayCN(from)} → " +
+            (to?.let { "${it.monthValue}/${it.dayOfMonth} ${weekdayCN(it)}" } ?: "")
+    }
+}
+
+@Composable
+private fun AdjustContent(
+    data: ScheduleData?,
+    onNew: (String) -> Unit,
+    onToast: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val items = data?.adjustments.orEmpty()
+    SheetTitle("临时安排", "调休与调课", onClose)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(onClick = { onNew("swap") }, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+            Text("新建调课")
+        }
+        OutlinedButton(onClick = { onNew("off") }, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+            Text("标记放假")
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    if (items.isEmpty()) {
+        Text("还没有临时调整。", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+    }
+    items.forEach { item ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text(adjustmentTitle(item), fontSize = 14.sp)
+                if (item.note.isNotBlank()) {
+                    Text(item.note, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                }
+            }
+            IconButton(onClick = {
+                ScheduleStore.removeAdjustment(item.id)
+                onToast("已恢复原课表")
+            }) {
+                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdjustEditContent(
+    kind: String,
+    onClose: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val swap = kind == "swap"
+    var from by remember { mutableStateOf(LocalDate.now().toString()) }
+    var to by remember { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    SheetTitle(if (swap) "临时调课" else "标记放假", if (swap) "把某天的课挪到另一天" else "让某天不上课", onClose)
+    FormField("原日期（yyyy-MM-dd）", from, { from = it })
+    if (swap) {
+        Spacer(Modifier.height(8.dp))
+        FormField("调到（yyyy-MM-dd）", to, { to = it })
+    }
+    Spacer(Modifier.height(8.dp))
+    FormField("备注（可选）", note, { note = it })
+    if (error.isNotBlank()) {
+        Spacer(Modifier.height(6.dp))
+        Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(12.dp))
+    Button(
+        onClick = {
+            val f = runCatching { LocalDate.parse(from.trim()) }.getOrNull()
+            val t = runCatching { LocalDate.parse(to.trim()) }.getOrNull()
+            if (f == null) {
+                error = "请填写有效日期，格式 2026-12-01。"
+                return@Button
+            }
+            if (swap && (t == null || t == f)) {
+                error = "调到的日期要有效，且不能是同一天。"
+                return@Button
+            }
+            ScheduleStore.addAdjustment(kind, f, if (swap) t else null, note)
+            onToast(if (swap) "调课已生效" else "已标记放假")
+            onClose()
+        },
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text(if (swap) "保存调课" else "保存") }
+}
+
+/* ---------- 作息 ---------- */
+
+@Composable
+private fun PeriodsContent(data: ScheduleData?, onToast: (String) -> Unit, onClose: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val list = remember {
+        mutableStateListOf<Period>().apply {
+            addAll(data?.periods?.takeIf { it.isNotEmpty() } ?: defaultPeriods())
+        }
+    }
+    var error by remember { mutableStateOf("") }
+    SheetTitle("作息时间", "每天的时间骨架", onClose)
+    Text("改时间会同步绑定节次的课程。", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+    Spacer(Modifier.height(8.dp))
+    list.forEachIndexed { index, period ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("${index + 1}", fontSize = 13.sp, color = scheme.onSurfaceVariant, modifier = Modifier.width(18.dp))
+            OutlinedTextField(
+                value = period.start,
+                onValueChange = { list[index] = period.copy(start = it) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
+            )
+            Text(" – ", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = period.end,
+                onValueChange = { list[index] = period.copy(end = it) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = { if (list.size > 1) list.removeAt(index) },
+                enabled = list.size > 1
+            ) { Icon(Icons.Filled.Delete, contentDescription = "删除这一节", tint = scheme.onSurfaceVariant) }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+    OutlinedButton(
+        onClick = {
+            val last = list.lastOrNull()
+            if (last != null) {
+                val end = ScheduleData.minutesOf(last.end).coerceAtLeast(0)
+                val start = (end + 10).coerceAtMost(23 * 60 + 30)
+                list.add(Period("%02d:%02d".format(start / 60, start % 60), "%02d:%02d".format((start + 45) / 60, (start + 45) % 60)))
+            }
+        },
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("添加一节") }
+    if (error.isNotBlank()) {
+        Spacer(Modifier.height(6.dp))
+        Text(error, color = scheme.error, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(10.dp))
+    Button(
+        onClick = {
+            error = ""
+            val clean = list.map { Period(normalizeTime(it.start) ?: "", normalizeTime(it.end) ?: "") }
+            if (clean.any { it.start.isEmpty() || it.end.isEmpty() }) {
+                error = "时间格式不对，请用 08:00 这样的写法。"
+                return@Button
+            }
+            if (clean.any { it.start >= it.end }) {
+                error = "下课时间要晚于上课时间。"
+                return@Button
+            }
+            val bound = ScheduleStore.data.value?.courses.orEmpty().count { it.periodStart != null }
+            ScheduleStore.setPeriods(clean)
+            onToast(if (bound > 0) "作息已更新 · $bound 门课程同步" else "作息已更新")
+            onClose()
+        },
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("保存作息") }
+}
+
+private fun defaultPeriods(): List<Period> = listOf(
+    Period("08:00", "08:45"), Period("08:55", "09:40"), Period("10:00", "10:45"),
+    Period("10:55", "11:40"), Period("14:00", "14:45"), Period("14:55", "15:40")
+)
+
+/* ---------- 学期 ---------- */
+
+@Composable
+private fun TermContent(data: ScheduleData?, onToast: (String) -> Unit, onClose: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    var start by remember { mutableStateOf(data?.term?.start ?: "2026-08-31") }
+    var weeks by remember { mutableStateOf(data?.term?.weeks ?: 18) }
+    var error by remember { mutableStateOf("") }
+    SheetTitle("学期设置", "第几周，由你定义", onClose)
+    FormField("开学日期（第一周的周一）", start, { start = it })
+    Spacer(Modifier.height(14.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { weeks = (weeks - 1).coerceAtLeast(1) }, shape = RoundedCornerShape(16.dp)) {
+            Text("−")
+        }
+        Text(
+            "$weeks 周",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        OutlinedButton(onClick = { weeks = (weeks + 1).coerceAtMost(40) }, shape = RoundedCornerShape(16.dp)) {
+            Text("+")
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "学期改长，原本上到学期末的课程跟着延长；改短则把超出新学期的周次夹回来。",
+        fontSize = 12.sp,
+        color = scheme.onSurfaceVariant
+    )
+    if (error.isNotBlank()) {
+        Spacer(Modifier.height(6.dp))
+        Text(error, color = scheme.error, fontSize = 12.sp)
+    }
+    Spacer(Modifier.height(12.dp))
+    Button(
+        onClick = {
+            val date = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
+            if (date == null) {
+                error = "请选择有效的开学日期，格式 2026-12-01。"
+                return@Button
+            }
+            ScheduleStore.setTerm(date, weeks)
+            onToast("学期设置已保存")
+            onClose()
+        },
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("保存设置") }
+}
+
+/* ---------- 备份与恢复 ---------- */
+
+@Composable
+private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(ScheduleStore.exportJson().toByteArray(Charsets.UTF_8))
+                }
+            }.isSuccess
+            onToast(if (ok) "课表已存成文件" else "保存失败，请重试")
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.readBytes().toString(Charsets.UTF_8)
+                }
+            }.getOrNull()
+            val count = text?.let { ScheduleStore.importJson(it) } ?: -1
+            onToast(if (count >= 0) "已导入 $count 门课程" else "这个文件读不出来")
+        }
+    }
+
+    SheetTitle("备份与恢复", "把课表收好", onClose)
+    Text(
+        "${data?.courses?.size ?: 0} 门课程 · ${data?.periods?.size ?: 0} 节作息 · 保存为 JSON 文件",
+        fontSize = 12.sp,
+        color = scheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = {
+                val date = LocalDate.now().toString()
+                exportLauncher.launch("节律课表-$date.json")
+            },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("导出为文件") }
+        OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("从文件导入") }
+    }
+    Spacer(Modifier.height(14.dp))
+    OutlinedButton(
+        onClick = {
+            if (ScheduleStore.resetSample(context)) onToast("已恢复示例课表") else onToast("恢复失败，请重试")
+            onClose()
+        },
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("恢复示例课表") }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(
+        onClick = {
+            ScheduleStore.clearCourses()
+            onToast("课表已清空")
+            onClose()
+        },
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("清空所有课程") }
+}
+
+/* ---------- 调试弹窗 / 关于 ---------- */
+
+@Composable
+private fun DebugContent(onDebugLoading: () -> Unit, onClose: () -> Unit) {
+    SheetTitle("调试 · 弹窗", "弹窗动画", onClose)
+    Text(
+        "从底部滑入，遮罩同步淡入。点右上角、遮罩或下面的按钮都能关上；收起时往回落到原位。",
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+            Text("收起弹窗")
+        }
+        Button(onClick = { onClose(); onDebugLoading() }, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
+            Text("看加载动画")
+        }
+    }
+}
+
+@Composable
+private fun AboutContent(onToast: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    SheetTitle("关于", "节律", onClose)
+    Text(
+        "为小屏和手表而生的课程表。进入即课表，少一点翻找，多一点从容。",
+        fontSize = 13.sp,
+        color = scheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(14.dp))
+    AuthorRow("shyoka", "头像 · 圆形裁切", "https://github.com/shyoka", context)
+    Spacer(Modifier.height(8.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHigh)
+            .padding(14.dp)
+    ) {
+        Text("WorkBuddy", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("由 DeepSeek 和 MiniMax 编译", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+    }
+    Spacer(Modifier.height(14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(
+            onClick = { openUrl(context, "https://github.com/shyoka/jielu") },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("在 GitHub 打开") }
+        OutlinedButton(
+            onClick = { onToast("课程和偏好只保存在本机，不会上传。") },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("隐私说明") }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "节律 ${BuildConfig.VERSION_NAME} · MIT License",
+        fontSize = 11.sp,
+        color = scheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun AuthorRow(name: String, subtitle: String, url: String, context: Context) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHigh)
+            .clickable { openUrl(context, url) }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(scheme.primaryContainer)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+            Text(subtitle, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}

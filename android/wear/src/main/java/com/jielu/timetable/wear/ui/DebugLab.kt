@@ -160,6 +160,15 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("重置首次提示") },
+                secondaryLabel = { Text("回主界面会再弹一次") },
+                onClick = { com.jielu.timetable.wear.data.SettingsStore.resetHint() },
+                colors = ChipDefaults.secondaryChipColors()
+            )
+        }
         item { BackChip("返回设置", onBack) }
     }
 }

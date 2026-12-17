@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!--
-        不申请任何权限：页面资源全部由 shouldInterceptRequest 从 assets 返回，
-        不经过网络栈，所以连 INTERNET 都不需要。
-    -->
-
     <application
         android:allowBackup="true"
         android:hardwareAccelerated="true"
@@ -22,7 +17,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Jielu">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

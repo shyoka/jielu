@@ -1,0 +1,336 @@
+package com.jielu.timetable.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jielu.timetable.BuildConfig
+import com.jielu.timetable.data.AppPrefs
+import com.jielu.timetable.data.ScheduleData
+import com.jielu.timetable.data.ScheduleStore
+import com.jielu.timetable.data.UiPrefs
+import com.jielu.timetable.data.WatchSender
+import java.time.LocalDate
+
+@Composable
+fun SettingsScreen(
+    data: ScheduleData?,
+    prefs: UiPrefs,
+    onOpen: (SheetHost) -> Unit,
+    onToast: (String) -> Unit,
+    onDebugLoading: () -> Unit,
+    onDebugPages: () -> Unit,
+    onDebugRing: () -> Unit,
+    onDebugSheet: () -> Unit
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column {
+                Text(
+                    text = "设置",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text("让节律更像你的节奏。", color = scheme.onSurfaceVariant, fontSize = 14.sp)
+            }
+        }
+
+        item {
+            Section("外观") {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("主题颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Palettes.all.forEach { palette ->
+                            val active = palette.key == prefs.palette
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.seed)
+                                    .then(if (active) Modifier.border(3.dp, scheme.onSurface, CircleShape) else Modifier)
+                                    .clickable { AppPrefs.setPalette(palette.key) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (active) {
+                                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
+                                }
+                            }
+                        }
+                    }
+                    Text("深浅模式", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
+                            val active = prefs.theme == key
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (active) scheme.secondaryContainer else Color.Transparent)
+                                    .border(
+                                        1.dp,
+                                        if (active) scheme.secondaryContainer else scheme.outlineVariant,
+                                        RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable {
+                                        AppPrefs.setTheme(key)
+                                        onToast(
+                                            when (key) {
+                                                "auto" -> "已跟随系统"
+                                                "light" -> "已切换为浅色"
+                                                else -> "已切换为深色"
+                                            }
+                                        )
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 13.sp,
+                                    color = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Section("我的课表") {
+                Column {
+                    SettingRow(Icons.Filled.List, "课程管理", "${data?.courses?.size ?: 0} 门课程") {
+                        onOpen(SheetHost.Courses)
+                    }
+                    val adjustCount = data?.adjustments?.size ?: 0
+                    SettingRow(
+                        Icons.Filled.DateRange,
+                        "调休与调课",
+                        if (adjustCount > 0) "$adjustCount 条临时调整" else "临时调课、放假与补课"
+                    ) { onOpen(SheetHost.Adjust) }
+                    val periodList = data?.periods?.takeIf { it.isNotEmpty() } ?: emptyList()
+                    SettingRow(
+                        Icons.Filled.Refresh,
+                        "作息时间",
+                        if (periodList.isEmpty()) "还没有节次" else "${periodList.size} 节 · ${periodList[0].start} 开始"
+                    ) { onOpen(SheetHost.Periods) }
+                    val term = data?.term
+                    SettingRow(
+                        Icons.Filled.DateRange,
+                        "学期设置",
+                        if (term == null) "未设置" else "${term.start} · ${term.weeks} 周"
+                    ) { onOpen(SheetHost.Term) }
+                    SettingRow(Icons.Filled.Star, "备份与恢复", "导入、导出与备份") { onOpen(SheetHost.Backup) }
+                }
+            }
+        }
+
+        item {
+            Section("手表") {
+                Column {
+                    SettingRow(Icons.Filled.Share, "发送课表到手表", "蓝牙直连 · 不用登录") {
+                        val payload = ScheduleStore.exportJson()
+                        if (payload.isEmpty()) {
+                            onToast("课表是空的")
+                        } else {
+                            onToast("正在发给手表…")
+                            WatchSender.send(context, payload) { status ->
+                                val message = when (status) {
+                                    "ok" -> "课表已发送到手表"
+                                    "no-node" -> "没找到手表，先在表上打开节律"
+                                    "no-gms" -> "这台设备缺少 Google Play 服务"
+                                    else -> "发送失败，检查蓝牙后再试"
+                                }
+                                onToast(message)
+                            }
+                        }
+                    }
+                    SettingRow(Icons.Filled.Star, "下载手表版", "Wear OS 3+ · 独立安装") {
+                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.10.0")
+                    }
+                }
+            }
+        }
+
+        item {
+            Section("调试") {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { AppPrefs.setDebug(!prefs.debug) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("调试模式", fontSize = 15.sp)
+                            Text(
+                                if (prefs.debug) "动画实验室已展开" else "打开后显示动画实验室",
+                                fontSize = 12.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = prefs.debug, onCheckedChange = { AppPrefs.setDebug(it) })
+                    }
+                    if (prefs.debug) {
+                        SettingRow(Icons.Filled.Notifications, "弹窗动画", "底部 Sheet 滑入、遮罩淡入") {
+                            onDebugSheet()
+                        }
+                        SettingRow(Icons.Filled.Refresh, "加载动画", "形状变换 · 2.2 秒后自动收起", onClick = onDebugLoading)
+                        SettingRow(Icons.Filled.DateRange, "页面转场", "课表 → 日历 → 设置，自动演示一遍", onClick = onDebugPages)
+                        SettingRow(Icons.Filled.Refresh, "进度环重播", "回到课表，看圆环从零转起", onClick = onDebugRing)
+                        SettingRow(Icons.Filled.Notifications, "提示条", "底部浮现 · 2.2 秒自动消失") {
+                            onToast("一条会自己消失的提示")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Section("关于") {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("节律", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                            Text("为小屏和手表而生的课程表。", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                        }
+                        Text("v${BuildConfig.VERSION_NAME}", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                    }
+                    SettingRow(Icons.Filled.Person, "关于作者", "shyoka · WorkBuddy · 由 DeepSeek 和 MiniMax 编译") {
+                        onOpen(SheetHost.About)
+                    }
+                    SettingRow(Icons.Filled.Lock, "隐私说明", "数据只在这台设备上") {
+                        onToast("课程和偏好只保存在本机，不会上传。")
+                    }
+                    SettingRow(Icons.Filled.Star, "开源信息", "MIT · github.com/shyoka/jielu") {
+                        openUrl(context, "https://github.com/shyoka/jielu")
+                    }
+                    SettingRow(Icons.Filled.Notifications, "意见反馈", "去 GitHub 提 issue") {
+                        openUrl(context, "https://github.com/shyoka/jielu/issues")
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "节律 ${BuildConfig.VERSION_NAME} · 数据只存在这台设备",
+                color = scheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column {
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+        )
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        ) { content() }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp)
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}

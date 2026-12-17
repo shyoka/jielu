@@ -274,21 +274,18 @@ fun WeekScreen(
         week % 2 == 1 -> "单周"
         else -> "双周"
     }
-    val days by produceState<List<WeekEntry>?>(
-        initialValue = null,
-        data,
-        monday
-    ) {
-        value = if (data == null) null else withContext(Dispatchers.Default) {
+    // 同步算好：从「某天」返回时这一页要立刻有内容，异步重算会让表盘闪一下黑屏
+    val days = remember(data, monday) {
+        data?.let {
             (0..6).map { offset ->
                 val day = monday.plusDays(offset.toLong())
-                val note = when (data.adjustmentOn(day)?.type) {
+                val note = when (it.adjustmentOn(day)?.type) {
                     "swap-in" -> "调休"
                     "off" -> "放假"
                     "swap-out" -> "停课"
                     else -> ""
                 }
-                WeekEntry(day, data.coursesOn(day).size, note)
+                WeekEntry(day, it.coursesOn(day).size, note)
             }
         }
     }
@@ -423,9 +420,8 @@ fun DayScreen(
         week % 2 == 1 -> "单周"
         else -> "双周"
     }
-    val courses by produceState<List<Course>?>(initialValue = null, data, date) {
-        value = if (data == null) null else withContext(Dispatchers.Default) { data.coursesOn(date) }
-    }
+    // 同上：一天的课很少，同步算，返回周视图时不在中途闪一下
+    val courses = remember(data, date) { data?.coursesOn(date) }
     val adjustment = remember(data, date) { data?.adjustmentOn(date) }
     // 一分钟内不会变，取出循环外，别让每节课的 Chip 各自去读一次系统时钟
     val minutesNow = remember(date) { ScheduleData.nowMinutes() }

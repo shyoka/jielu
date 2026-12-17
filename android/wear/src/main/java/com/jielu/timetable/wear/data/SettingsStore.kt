@@ -31,8 +31,8 @@ data class WearSettings(
     val hideFinished: Boolean = false,
     val showRing: Boolean = true,
     val debug: Boolean = false,
-    /** 首次运行提示是否已经看过；只看一次。 */
-    val firstRunSeen: Boolean = false
+    /** 上次看首次运行提示时应用的 versionCode；版本变了就再弹一次。 */
+    val hintVersion: Int = 0
 )
 
 object SettingsStore {
@@ -41,7 +41,7 @@ object SettingsStore {
     private const val KEY_HIDE_FINISHED = "hideFinished"
     private const val KEY_SHOW_RING = "showRing"
     private const val KEY_DEBUG = "debug"
-    private const val KEY_FIRST_RUN = "firstRunSeen"
+    private const val KEY_HINT_VERSION = "hintVersion"
 
     private var appContext: Context? = null
 
@@ -57,7 +57,7 @@ object SettingsStore {
             hideFinished = prefs.getBoolean(KEY_HIDE_FINISHED, false),
             showRing = prefs.getBoolean(KEY_SHOW_RING, true),
             debug = prefs.getBoolean(KEY_DEBUG, false),
-            firstRunSeen = prefs.getBoolean(KEY_FIRST_RUN, false)
+            hintVersion = prefs.getInt(KEY_HINT_VERSION, 0)
         )
     }
 
@@ -81,9 +81,17 @@ object SettingsStore {
         persist { putBoolean(KEY_DEBUG, value) }
     }
 
-    fun setFirstRunSeen() {
-        update { it.copy(firstRunSeen = true) }
-        persist { putBoolean(KEY_FIRST_RUN, true) }
+    /** 这一版的提示已经看过了。 */
+    fun markHintShown() {
+        val code = com.jielu.timetable.wear.BuildConfig.VERSION_CODE
+        update { it.copy(hintVersion = code) }
+        persist { putInt(KEY_HINT_VERSION, code) }
+    }
+
+    /** 调试模式里重置：下一次回到主界面就会重新弹提示。 */
+    fun resetHint() {
+        update { it.copy(hintVersion = 0) }
+        persist { putInt(KEY_HINT_VERSION, 0) }
     }
 
     private fun update(block: (WearSettings) -> WearSettings) {

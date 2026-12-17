@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -186,8 +188,8 @@ fun WearApp() {
                         .padding(bottom = 6.dp)
                 )
 
-                if (!settings.firstRunSeen) {
-                    FirstRunHint(onDismiss = { SettingsStore.setFirstRunSeen() })
+                if (settings.hintVersion != BuildConfig.VERSION_CODE) {
+                    FirstRunHint(onDismiss = { SettingsStore.markHintShown() })
                 }
 
                 // 盖在 Pager 之上、TimeText 之下（同在 Scaffold 内容里，TimeText 后画）
@@ -279,20 +281,29 @@ private fun PageDots(
         enter = fadeIn(tween(140)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 2 },
         exit = fadeOut(tween(320)) + slideOutVertically(tween(260)) { it / 2 }
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // 小胶囊：一个半透明胶囊里装着所有页位，当前页拉长成一条小药丸
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(JieluColors.Surface.copy(alpha = 0.72f))
+                .padding(horizontal = 4.dp, vertical = 3.dp)
         ) {
-            repeat(PAGE_COUNT) { index ->
-                val active = index == current
-                Box(
-                    modifier = Modifier
-                        .size(if (active) 6.dp else 4.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (active) MaterialTheme.colors.primary else JieluColors.SurfaceHigh
-                        )
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(PAGE_COUNT) { index ->
+                    val active = index == current
+                    Box(
+                        modifier = Modifier
+                            .size(width = if (active) 12.dp else 4.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (active) MaterialTheme.colors.primary
+                                else JieluColors.Muted.copy(alpha = 0.45f)
+                            )
+                    )
+                }
             }
         }
     }

@@ -1,9 +1,9 @@
 plugins {
     id "com.android.application"
+    id "org.jetbrains.kotlin.android"
 }
 
 // 正式签名信息放在 android/keystore.properties（已被 .gitignore 排除）。
-// 开源仓库里没有这个文件，release 会自动退化成本地构建、不签名。
 def keystorePropsFile = rootProject.file("keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) {
@@ -20,8 +20,8 @@ android {
         applicationId "com.jielu.timetable"
         minSdk 24
         targetSdk 34
-        versionCode 12
-        versionName "1.9.0"
+        versionCode 13
+        versionName "1.10.0"
         resConfigs "zh", "en"
     }
 
@@ -54,6 +54,19 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion "1.5.14"
+    }
+
     packagingOptions {
         resources {
             excludes += ["META-INF/*.kotlin_module"]
@@ -61,23 +74,18 @@ android {
     }
 }
 
-// 构建前从仓库根目录同步网页，保证 APK 内的页面始终是最新版本
-def webSourceDir = rootProject.projectDir.parentFile
-
-tasks.register("syncWebAssets", Sync) {
-    from(webSourceDir) {
-        include "index.html"
-        include "watch.html"
-        include "assets/**"
-    }
-    into "src/main/assets/www"
-}
-
-tasks.named("preBuild").configure {
-    dependsOn("syncWebAssets")
-}
-
 dependencies {
-    // 手机 → 手表的数据通道（Wearable Data Layer）
+    implementation platform("androidx.compose:compose-bom:2024.06.00")
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.foundation:foundation"
+    implementation "androidx.compose.animation:animation"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.compose.material:material-icons-core"
+    implementation "androidx.activity:activity-compose:1.9.0"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.8.2"
     implementation "com.google.android.gms:play-services-wearable:18.1.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"
+
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
 }

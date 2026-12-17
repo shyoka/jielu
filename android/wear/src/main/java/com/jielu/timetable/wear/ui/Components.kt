@@ -1,5 +1,6 @@
 package com.jielu.timetable.wear.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,7 +36,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,8 +51,12 @@ import androidx.wear.compose.material.ScalingLazyListScope
 import androidx.wear.compose.material.ScalingLazyListState
 import androidx.wear.compose.material.Text
 import java.time.LocalDateTime
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -152,34 +160,46 @@ fun ArcScrollIndicator(state: ScalingLazyListState, modifier: Modifier = Modifie
         // 一屏就能看全（前后都滚不动）时不画指示器
         if (!state.canScrollBackward && !state.canScrollForward) return@Canvas
 
-        val radius = min(size.width, size.height) / 2f - 5.dp.toPx()
+        val radius = min(size.width, size.height) / 2f - 4.dp.toPx()
         if (radius <= 0f) return@Canvas
         val center = Offset(size.width / 2f, size.height / 2f)
-        val arcStart = -16f
-        val arcSweep = 32f
+        // 沿表盘右缘、以 3 点钟方向为中心，左右各 19°
+        val arcStart = -19f
+        val arcSweep = 38f
 
         val thumbSweep = arcSweep * follow.fraction
         val thumbStart = arcStart + (arcSweep - thumbSweep) * follow.progress
         val topLeft = Offset(center.x - radius, center.y - radius)
         val arcSize = Size(radius * 2f, radius * 2f)
 
+        // 轨道：细、淡，只在拇指经过的地方有存在感
         drawArc(
-            color = JieluColors.OnSurface.copy(alpha = 0.16f * a),
+            color = JieluColors.OnSurface.copy(alpha = 0.10f * a),
             startAngle = arcStart,
             sweepAngle = arcSweep,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
+        // 拇指：一枚饱满的小胶囊，外圈压一层同色低透明度做柔和边缘
         drawArc(
-            color = thumbColor.copy(alpha = 0.92f * a),
+            color = thumbColor.copy(alpha = 0.16f * a),
             startAngle = thumbStart,
             sweepAngle = thumbSweep,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = thumbColor.copy(alpha = 0.94f * a),
+            startAngle = thumbStart,
+            sweepAngle = thumbSweep,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
         )
     }
 }
@@ -262,6 +282,26 @@ fun ProgressRing(
     stroke: Dp = 6.dp,
     trackColor: Color = JieluColors.SurfaceHigh
 ) {
+    // 进度一变，波浪跟着涨起来再慢慢落回去；平时 amplitude 为 0，只剩一条干净的弧
+    val wave = remember { Animatable(0f) }
+    val phase = rememberInfiniteTransition(label = "wave").animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+        label = "phase"
+    )
+    LaunchedEffect(Unit) {
+        var last = 0f
+        snapshotFlow { progress() }.collect { value ->
+            // 只在「从 0 涨起来」的入场时起波浪；之后每分钟的小补间不起浪
+            if (last < 0.02f && value > 0.02f) {
+                wave.snapTo(1.35f)
+                wave.animateTo(0f, tween(1100, easing = LinearEasing))
+            }
+            last = value
+        }
+    }
+
     Canvas(modifier = modifier) {
         val width = stroke.toPx()
         val inset = width / 2f + 3.dp.toPx()
@@ -269,6 +309,9 @@ fun ProgressRing(
         if (diameter <= 0f) return@Canvas
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         val arcSize = Size(diameter, diameter)
+        val radius = diameter / 2f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
 
         drawArc(
             color = trackColor,
@@ -281,24 +324,48 @@ fun ProgressRing(
         )
         val value = progress().coerceIn(0f, 1f)
         if (value <= 0.002f) return@Canvas
-        drawArc(
-            color = color,
-            startAngle = -90f,
-            sweepAngle = 360f * value,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = width, cap = StrokeCap.Round)
+
+        val amp = wave.value
+        if (amp <= 0.01f) {
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * value,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = width, cap = StrokeCap.Round)
+            )
+            return@Canvas
+        }
+
+        // 沿弧线走一圈，半径上叠一个向内传播的正弦波；越过波峰的地方厚一点
+        val sweep = 360f * value
+        val steps = (sweep / 4f).toInt().coerceAtLeast(10)
+        val path = Path()
+        for (i in 0..steps) {
+            val frac = i / steps.toFloat()
+            val deg = -90f + sweep * frac
+            val rad = Math.toRadians(deg.toDouble())
+            val wobble = sin(rad * 7.0 - phase.value.toDouble()).toFloat() * amp * width * 0.85f * frac
+            val r = radius + wobble
+            val x = cx + cos(rad).toFloat() * r
+            val y = cy + sin(rad).toFloat() * r
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path,
+            color,
+            style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }
 
 /**
- * 小号 indeterminate 圆环，M3 for Wear 里 `CircularProgressIndicator` 的样子：
- * 一圈极淡的轨道加一段跟着转的强调色弧。
+ * M3E 的不规则加载动画：轮廓在圆 → 圆角方形 → 圆之间连续变形，同时整体旋转。
  *
- * 只在真的等数据时才出现，而且由调用方延迟一小会儿再亮，
- * 正常几毫秒就算完的页面不会闪一下。
+ * 保留了原来的签名（modifier / diameter / stroke），调用处不用改；
+ * 全部在 Canvas 里画，动画在绘制阶段读取，低端表上也只重绘这一小块。
  */
 @Composable
 fun LoadingRing(
@@ -306,39 +373,37 @@ fun LoadingRing(
     diameter: Dp = 22.dp,
     stroke: Dp = 2.5.dp
 ) {
-    val transition = rememberInfiniteTransition(label = "ring")
-    // 这里刻意不 by，留成 State 到 draw 阶段再读：转起来只重绘，不重组
-    val angle = transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "m3e-loading")
+    val t = transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
-        label = "angle"
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing)),
+        label = "morph"
     )
-    val trackColor = JieluColors.OnSurface.copy(alpha = 0.12f)
     val accent = MaterialTheme.colors.primary
     Canvas(modifier = modifier.size(diameter)) {
-        val width = stroke.toPx()
-        val inset = width / 2f
-        val arcSize = Size(size.width - width, size.height - width)
-        drawArc(
-            color = trackColor,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = Stroke(width = width)
-        )
-        // 角度在绘制阶段读取，转起来只重绘这一小块，不牵动整页重组
-        drawArc(
-            color = accent,
-            startAngle = angle.value,
-            sweepAngle = 80f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = arcSize,
-            style = Stroke(width = width, cap = StrokeCap.Round)
-        )
+        val half = min(size.width, size.height) / 2f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val p = t.value
+        val morph = 0.5f + 0.5f * sin(p * 4f * PI.toFloat())
+        val exponent = 2f + 3.2f * morph
+        val stretch = 1f + 0.10f * sin(p * 2f * PI.toFloat())
+        val rx = half * 0.82f * stretch
+        val ry = half * 0.82f / stretch
+        val path = Path()
+        val steps = 44
+        for (i in 0..steps) {
+            val angle = i / steps.toFloat() * 2f * PI.toFloat()
+            val c = cos(angle)
+            val s2 = sin(angle)
+            val x = (if (c >= 0f) 1f else -1f) * abs(c).pow(2f / exponent) * rx
+            val y = (if (s2 >= 0f) 1f else -1f) * abs(s2).pow(2f / exponent) * ry
+            if (i == 0) path.moveTo(center.x + x, center.y + y) else path.lineTo(center.x + x, center.y + y)
+        }
+        path.close()
+        rotate(p * 360f, pivot = center) {
+            drawPath(path, accent)
+        }
     }
 }
 

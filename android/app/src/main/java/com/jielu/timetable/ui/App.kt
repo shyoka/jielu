@@ -1,0 +1,525 @@
+package com.jielu.timetable.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jielu.timetable.data.AppPrefs
+import com.jielu.timetable.data.Course
+import com.jielu.timetable.data.CourseState
+import com.jielu.timetable.data.ScheduleData
+import com.jielu.timetable.data.ScheduleStore
+import com.jielu.timetable.data.stateAt
+import com.jielu.timetable.data.weekdayCN
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import kotlinx.coroutines.delay
+
+private val NAV_ITEMS = listOf(
+    NavItem("课表", Icons.Filled.List),
+    NavItem("日历", Icons.Filled.DateRange),
+    NavItem("设置", Icons.Filled.Settings)
+)
+
+@Composable
+fun JieluApp() {
+    val data by ScheduleStore.data.collectAsState()
+    val prefs by AppPrefs.prefs.collectAsState()
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = when (prefs.theme) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf(LocalDate.now()) }
+    var sheet by remember { mutableStateOf<SheetHost?>(null) }
+    var toast by remember { mutableStateOf("") }
+    var loadingDemo by remember { mutableStateOf(false) }
+    var pageDemo by remember { mutableStateOf(false) }
+
+    LaunchedEffect(toast) {
+        if (toast.isNotEmpty()) {
+            delay(2200)
+            toast = ""
+        }
+    }
+    LaunchedEffect(loadingDemo) {
+        if (loadingDemo) {
+            delay(2200)
+            loadingDemo = false
+        }
+    }
+    LaunchedEffect(pageDemo) {
+        if (pageDemo) {
+            for (target in listOf(1, 2, 0)) {
+                delay(700)
+                page = target
+            }
+            pageDemo = false
+        }
+    }
+
+    JieluTheme(Palettes.byKey(prefs.palette), dark) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                when (page) {
+                    0 -> TodayScreen(
+                        data = data,
+                        date = selected,
+                        onPickDate = { selected = it },
+                        onOpenCourse = { course, _ -> sheet = SheetHost.CourseDetail(course, selected) },
+                        onAdd = { sheet = SheetHost.CourseEdit(null, selected) }
+                    )
+                    1 -> CalendarScreen(
+                        data = data,
+                        selected = selected,
+                        onSelect = { selected = it },
+                        onOpenCourse = { sheet = SheetHost.CourseDetail(it, selected) },
+                        onAdd = { sheet = SheetHost.CourseEdit(null, selected) }
+                    )
+                    else -> SettingsScreen(
+                        data = data,
+                        prefs = prefs,
+                        onOpen = { sheet = it },
+                        onToast = { toast = it },
+                        onDebugLoading = { loadingDemo = true },
+                        onDebugPages = { pageDemo = true },
+                        onDebugRing = { selected = LocalDate.now(); page = 0; toast = "回到课表，看圆环从零转起" },
+                        onDebugSheet = { sheet = SheetHost.Debug }
+                    )
+                }
+            }
+
+            NavCapsule(
+                page = page,
+                items = NAV_ITEMS,
+                onPage = { page = it },
+                modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding()
+            )
+
+            if (toast.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 104.dp, start = 24.dp, end = 24.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.inverseSurface)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(toast, color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 13.sp)
+                }
+            }
+
+            if (loadingDemo) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(shape = RoundedCornerShape(30.dp)) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 34.dp, vertical = 26.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ExpressiveLoading(size = 44.dp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("正在加载…", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+
+        SheetLayer(
+            sheet = sheet,
+            onDismiss = { sheet = null },
+            onReplace = { sheet = it },
+            onToast = { toast = it },
+            onDebugLoading = { loadingDemo = true }
+        )
+    }
+}
+
+/* ---------- 今日 ---------- */
+
+@Composable
+fun TodayScreen(
+    data: ScheduleData?,
+    date: LocalDate,
+    onPickDate: (LocalDate) -> Unit,
+    onOpenCourse: (Course, LocalDate) -> Unit,
+    onAdd: () -> Unit
+) {
+    val now by produceState(LocalDateTime.now()) {
+        while (true) {
+            delay(20000)
+            value = LocalDateTime.now()
+        }
+    }
+    val today = now.toLocalDate()
+    val minutes = now.hour * 60 + now.minute
+    val courses = remember(data, date) { data?.coursesOn(date).orEmpty() }
+    val state = remember(data, date, minutes) { data?.stateAt(date, minutes) }
+    val monday = remember(date) { date.minusDays((date.dayOfWeek.value - 1).toLong()) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            todayHeader(data, date, courses.size, minutes)
+        }
+        item {
+            weekStrip(data, monday, date, today, onPickDate)
+        }
+        item {
+            heroCard(data, state)
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (courses.isEmpty()) "课程" else "今日 ${courses.size} 节",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(onClick = onAdd) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "添加课程",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(6.dp)
+                    )
+                }
+            }
+        }
+        if (courses.isEmpty()) {
+            item {
+                Text(
+                    text = if (date == today) "今天没有课，可以安排一下自己的时间。" else "这一天没有课。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+        } else {
+            items(courses.size) { index ->
+                val course = courses[index]
+                val start = ScheduleData.minutesOf(course.start)
+                val end = ScheduleData.minutesOf(course.end)
+                val active = date == today && minutes in start until end
+                val past = date == today && minutes >= end
+                CourseRow(course, active, past) { onOpenCourse(course, date) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun todayHeader(data: ScheduleData?, date: LocalDate, count: Int, minutes: Int) {
+    val week = data?.weekOf(date) ?: 0
+    val parity = when {
+        week <= 0 -> ""
+        week % 2 == 1 -> "单周"
+        else -> "双周"
+    }
+    Column {
+        Text(
+            text = "${date.monthValue} 月 ${date.dayOfMonth} 日",
+            style = MaterialTheme.typography.displaySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = ""
+                + weekdayCN(date)
+                + (if (week > 0) " · 第 $week 周" else "")
+                + (if (parity.isNotEmpty()) " · $parity" else ""),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp
+        )
+    }
+}
+
+@Composable
+private fun weekStrip(
+    data: ScheduleData?,
+    monday: LocalDate,
+    selected: LocalDate,
+    today: LocalDate,
+    onPick: (LocalDate) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        for (offset in 0..6) {
+            val day = monday.plusDays(offset.toLong())
+            val isSelected = day == selected
+            val isToday = day == today
+            val has = remember(data, day) { data?.coursesOn(day)?.isNotEmpty() == true }
+            Column(
+                modifier = Modifier
+                    .width(42.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onPick(day) }
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = weekdayCN(day).removePrefix("周"),
+                    fontSize = 11.sp,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .then(
+                            if (isToday && !isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${day.dayOfMonth}",
+                        fontSize = 14.sp,
+                        fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                        color = when {
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                            isToday -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (has) if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            else Color.Transparent
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun heroCard(data: ScheduleData?, state: CourseState?) {
+    val scheme = MaterialTheme.colorScheme
+    Card(
+        shape = RoundedCornerShape(30.dp),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerHigh),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        when (state) {
+            is CourseState.Active -> {
+                val tone = courseColor(state.course.tone, isDarkColors())
+                Row(
+                    modifier = Modifier.padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("正在上课", color = tone, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            state.course.name,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            listOf(state.course.room, state.course.teacher).filter { it.isNotBlank() }.joinToString(" · "),
+                            color = scheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text("还有 ${state.leftMinutes} 分钟", color = tone, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                        WaveProgressRing(
+                            progress = state.progress,
+                            color = tone,
+                            modifier = Modifier.size(96.dp),
+                            strokeWidth = 9.dp,
+                            restartKey = state.course.id
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                "${(state.progress * 100).toInt()}%",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text("进行中", fontSize = 10.sp, color = scheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            is CourseState.Upcoming -> {
+                val tone = courseColor(state.course.tone, isDarkColors())
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("接下来", color = tone, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        state.course.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "${state.course.start} – ${state.course.end} · ${state.inMinutes} 分钟后",
+                        color = scheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                    val meta = listOf(state.course.room, state.course.teacher).filter { it.isNotBlank() }
+                    if (meta.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(meta.joinToString(" · "), color = scheme.onSurfaceVariant, fontSize = 13.sp)
+                    }
+                }
+            }
+            is CourseState.Done -> {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("今日课程结束", color = scheme.onSurfaceVariant, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "今天的课结束了。",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("最后一节 ${state.lastEnd} 下课", color = scheme.onSurfaceVariant, fontSize = 14.sp)
+                }
+            }
+            else -> {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("今天", color = scheme.onSurfaceVariant, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (data == null) "还没有课表" else "今天没有课。",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (data == null) "点右上角的 + 添加第一门课程" else "可以安排一下自己的时间。",
+                        color = scheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.isDarkSurface()
+
+@Composable
+fun CourseRow(course: Course, active: Boolean, past: Boolean, onClick: () -> Unit) {
+    val tone = courseColor(course.tone, isDarkColors())
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (active) tone.copy(alpha = 0.16f) else scheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.width(54.dp)) {
+            Text(course.start, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (past) scheme.onSurfaceVariant else tone)
+            Text(course.end, fontSize = 11.sp, color = scheme.onSurfaceVariant)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = course.name,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (past) scheme.onSurfaceVariant else scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val meta = listOf(course.room, course.teacher).filter { it.isNotBlank() }.joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(meta, fontSize = 12.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (active) {
+            Text("现在", fontSize = 11.sp, color = tone, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
