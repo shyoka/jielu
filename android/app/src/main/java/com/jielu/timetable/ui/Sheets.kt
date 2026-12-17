@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import com.jielu.timetable.R
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -91,6 +100,18 @@ fun SheetLayer(
     if (sheet == null) return
     val data by ScheduleStore.data.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 底部弹层盖在主界面之上，主界面的提示条会被它挡住；这里放一条弹层自己的提示
+    var notice by remember { mutableStateOf("") }
+    LaunchedEffect(notice) {
+        if (notice.isNotBlank()) {
+            delay(2200)
+            notice = ""
+        }
+    }
+    val notify: (String) -> Unit = { message ->
+        notice = message
+        onToast(message)
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -111,7 +132,7 @@ fun SheetLayer(
                     onEdit = { onReplace(SheetHost.CourseEdit(sheet.course, sheet.date)) },
                     onDelete = {
                         ScheduleStore.deleteCourses(setOf(sheet.course.id))
-                        onToast("课程已删除")
+                        notify("课程已删除")
                         onDismiss()
                     },
                     onClose = onDismiss
@@ -120,7 +141,7 @@ fun SheetLayer(
                     course = sheet.course,
                     date = sheet.date,
                     onClose = onDismiss,
-                    onToast = onToast
+                    onToast = notify
                 )
                 SheetHost.Courses -> CoursesContent(
                     data = data,
@@ -131,19 +152,29 @@ fun SheetLayer(
                 SheetHost.Adjust -> AdjustContent(
                     data = data,
                     onNew = { onReplace(SheetHost.AdjustEdit(it)) },
-                    onToast = onToast,
+                    onToast = notify,
                     onClose = onDismiss
                 )
                 is SheetHost.AdjustEdit -> AdjustEditContent(
                     kind = sheet.kind,
                     onClose = onDismiss,
-                    onToast = onToast
+                    onToast = notify
                 )
-                SheetHost.Periods -> PeriodsContent(data = data, onToast = onToast, onClose = onDismiss)
-                SheetHost.Term -> TermContent(data = data, onToast = onToast, onClose = onDismiss)
-                SheetHost.Backup -> BackupContent(data = data, onToast = onToast, onClose = onDismiss)
+                SheetHost.Periods -> PeriodsContent(data = data, onToast = notify, onClose = onDismiss)
+                SheetHost.Term -> TermContent(data = data, onToast = notify, onClose = onDismiss)
+                SheetHost.Backup -> BackupContent(data = data, onToast = notify, onClose = onDismiss)
                 SheetHost.Debug -> DebugContent(onDebugLoading = onDebugLoading, onClose = onDismiss)
-                SheetHost.About -> AboutContent(onToast = onToast, onClose = onDismiss)
+                SheetHost.About -> AboutContent(onClose = onDismiss)
+            }
+            if (notice.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = notice,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -855,6 +886,7 @@ private fun TermContent(data: ScheduleData?, onToast: (String) -> Unit, onClose:
 private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val clipboard = LocalClipboardManager.current
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -903,6 +935,35 @@ private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClos
             modifier = Modifier.weight(1f)
         ) { Text("从文件导入") }
     }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedButton(
+            onClick = {
+                val json = ScheduleStore.exportJson()
+                if (json.isBlank()) {
+                    onToast("没有可复制的课表")
+                } else {
+                    clipboard.setText(AnnotatedString(json))
+                    onToast("已复制课表 JSON，存到备忘录即可备份")
+                }
+            },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("复制课表 JSON", fontSize = 13.sp) }
+        OutlinedButton(
+            onClick = {
+                val text = clipboard.getText()?.text?.trim().orEmpty()
+                if (text.isEmpty()) {
+                    onToast("剪贴板里没有文字")
+                } else {
+                    val count = ScheduleStore.importJson(text)
+                    onToast(if (count >= 0) "已导入 $count 门课程" else "剪贴板里不是完整的课表 JSON")
+                }
+            },
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.weight(1f)
+        ) { Text("从剪贴板导入", fontSize = 13.sp) }
+    }
     Spacer(Modifier.height(14.dp))
     OutlinedButton(
         onClick = {
@@ -946,9 +1007,10 @@ private fun DebugContent(onDebugLoading: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun AboutContent(onToast: (String) -> Unit, onClose: () -> Unit) {
+private fun AboutContent(onClose: () -> Unit) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    var privacy by remember { mutableStateOf(false) }
     SheetTitle("关于", "节律", onClose)
     Text(
         "为小屏和手表而生的课程表。进入即课表，少一点翻找，多一点从容。",
@@ -956,7 +1018,7 @@ private fun AboutContent(onToast: (String) -> Unit, onClose: () -> Unit) {
         color = scheme.onSurfaceVariant
     )
     Spacer(Modifier.height(14.dp))
-    AuthorRow("shyoka", "头像 · 圆形裁切", "https://github.com/shyoka", context)
+    AuthorRow("shyoka", "https://github.com/shyoka", context)
     Spacer(Modifier.height(8.dp))
     Column(
         modifier = Modifier
@@ -976,10 +1038,28 @@ private fun AboutContent(onToast: (String) -> Unit, onClose: () -> Unit) {
             modifier = Modifier.weight(1f)
         ) { Text("在 GitHub 打开") }
         OutlinedButton(
-            onClick = { onToast("课程和偏好只保存在本机，不会上传。") },
+            onClick = { privacy = !privacy },
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.weight(1f)
         ) { Text("隐私说明") }
+    }
+    if (privacy) {
+        Spacer(Modifier.height(10.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surfaceContainerHigh)
+                .padding(14.dp)
+        ) {
+            Text("隐私说明", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "节律不申请网络权限。课程表、作息、学期设置和界面偏好只保存在这台设备的本地存储里，不会上传到任何服务器。导出文件、发送给手表都由你主动触发。",
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant
+            )
+        }
     }
     Spacer(Modifier.height(8.dp))
     Text(
@@ -990,7 +1070,7 @@ private fun AboutContent(onToast: (String) -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun AuthorRow(name: String, subtitle: String, url: String, context: Context) {
+private fun AuthorRow(name: String, url: String, context: Context) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -1001,17 +1081,16 @@ private fun AuthorRow(name: String, subtitle: String, url: String, context: Cont
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier
-                .size(38.dp)
+        Image(
+            painter = painterResource(R.drawable.avatar),
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(scheme.primaryContainer)
         )
         Spacer(Modifier.width(12.dp))
-        Column {
-            Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
-            Text(subtitle, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-        }
+        Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
     }
 }
 

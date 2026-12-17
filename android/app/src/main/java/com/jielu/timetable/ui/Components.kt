@@ -60,6 +60,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -142,6 +143,17 @@ fun WaveProgressRing(
         wave.animateTo(0f, tween(900, easing = LinearEasing))
         snapshotFlow { latest.value.coerceIn(0f, 1f) }.collect { target ->
             animated.animateTo(target, tween(520, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)))
+        }
+    }
+
+    // 每隔一会儿再来一次小波浪，进度不变，只是圆环表面荡一下
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(6000)
+            if (wave.value <= 0.02f) {
+                wave.animateTo(1.05f, tween(300, easing = LinearEasing))
+                wave.animateTo(0f, tween(1500, easing = LinearEasing))
+            }
         }
     }
 

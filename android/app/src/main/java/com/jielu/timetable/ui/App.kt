@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,7 +108,10 @@ fun JieluApp() {
     }
 
     JieluTheme(Palettes.byKey(prefs.palette), dark) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Surface 会把 LocalContentColor 设成 onBackground；缺了它，深色模式下
+        // 没显式写颜色的文字会退回默认的黑色，直接看不见
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().systemBarsPadding()) {
                 when (page) {
                     0 -> TodayScreen(
@@ -176,6 +180,7 @@ fun JieluApp() {
                     }
                 }
             }
+        }
         }
 
         SheetLayer(

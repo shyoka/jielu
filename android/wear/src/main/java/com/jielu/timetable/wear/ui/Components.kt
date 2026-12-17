@@ -302,6 +302,17 @@ fun ProgressRing(
         }
     }
 
+    // 每隔一会儿再来一次小波浪，进度数字和圆环本身不动，只是表面上荡一下
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(6000)
+            if (wave.value <= 0.02f) {
+                wave.animateTo(1.05f, tween(300, easing = LinearEasing))
+                wave.animateTo(0f, tween(1500, easing = LinearEasing))
+            }
+        }
+    }
+
     Canvas(modifier = modifier) {
         val width = stroke.toPx()
         val inset = width / 2f + 3.dp.toPx()

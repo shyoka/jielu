@@ -89,12 +89,15 @@ fun SettingsScreen(
             Section("外观") {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("主题颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Palettes.all.forEach { palette ->
                             val active = palette.key == prefs.palette
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(palette.seed)
                                     .then(if (active) Modifier.border(3.dp, scheme.onSurface, CircleShape) else Modifier)
@@ -194,7 +197,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingRow(Icons.Filled.Star, "下载手表版", "Wear OS 3+ · 独立安装") {
-                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.10.0")
+                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.10.1")
                     }
                 }
             }
