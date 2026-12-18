@@ -8,10 +8,11 @@
 
 [![License](https://img.shields.io/badge/license-MIT-8A4B3B.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3A6B4A.svg)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Compose-4A4A8A.svg)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-4A4A8A.svg)](https://kotlinlang.org)
+[![Material 3 Expressive](https://img.shields.io/badge/Material-3%20Expressive-9B2362.svg)](https://m3.material.io)
 [![Offline](https://img.shields.io/badge/network-none-8A4A5A.svg)](#隐私)
 
-[功能](#功能) · [快速开始](#快速开始) · [构建-apk](#构建-apk) · [目录结构](#目录结构) · [数据模型](#数据模型) · [许可证](#许可证)
+[功能](#功能) · [界面参考](#界面参考) · [快速开始](#快速开始) · [构建-apk](#构建-apk) · [目录结构](#目录结构) · [许可证](#许可证)
 
 </div>
 
@@ -21,12 +22,12 @@
 
 节律是一套完全离线的课程表应用，由两个原生 Android 应用组成：
 
-- **手机端** —— Kotlin + Jetpack Compose + Material 3 写成，`android/app/`，包名 `com.jielu.timetable`；
-- **手表端** —— 独立的 Wear OS 应用，Kotlin + Compose for Wear OS，`android/wear/`，包名 `com.jielu.timetable.wear`。
+- **手机端** —— Kotlin + Jetpack Compose + Material 3 Expressive（MD3E），`android/app/`，包名 `com.jielu.timetable`；
+- **手表端** —— 独立的 Wear OS 应用，Kotlin + **Wear Material 3**，`android/wear/`，包名 `com.jielu.timetable.wear`。
 
 没有账号、没有服务端、没有埋点，也不申请网络权限。课程与偏好只写在本机的 `SharedPreferences` 里，卸载即清除。
 
-界面遵循 Material 3 / Material 3 Expressive 的设计语言：四套种子配色、明暗双主题、大圆角与低密度的信息层次。手机与手表分别按 360–430 dp 与 192 dp 圆屏排版，不是简单的缩放。
+手机与手表分别按 360–430 dp 与 192 dp 圆屏排版，不是简单的缩放。
 
 ## 功能
 
@@ -35,9 +36,8 @@
 - **进入即课表**：打开就是今天的日期、第几周、当前或下一节课的进度卡，下面是当天全部课程。
 - **按系统时间切换**：分钟对齐的刷新，到点自动把「正在上课」推到当前课程。
 - **底部导航胶囊**：课表 / 日历 / 设置三页收进一个圆角胶囊里；指示块可以按住拖动，拖到哪一项就换到哪一页，页面切换不做横向平移动画。
-- **进度环**：进入一节课时从 0 平滑画到当前进度，之后每分钟的小变化只做短补间。
-- **MD3E 细节**：有机几何形状的日期戳与色块、标题下的波浪分隔线、连接式按钮组、形状连续变形的加载指示器。
-- **加载指示器**：Material 3 Expressive 式的形状连续变形（圆 ↔ 圆角方形，叠加旋转）。
+- **MD3E 语言**：有机几何形状（九瓣曲奇 / 四叶草 / 六瓣花）的日期戳与主题色块、标题下的波浪分隔线、连接式按钮组、形状连续变形的加载指示器、主色导读卡。
+- **跟随壁纸取色**：Android 12+ 可开启系统 Material You 动态配色，也可以从五套高饱和种子色里选。
 - **课程增删改**：名称、教师、地点、备注、学分、课程类型、颜色、星期、起止时间。
 - **单双周**：每门课可以设置起止周 + 单周 / 双周 / 每周，课表与日历按当前周自动过滤。
 - **作息时间**：每一节的上下课时间可以整体改写；按节次绑定的课程会跟着改时间。
@@ -49,10 +49,11 @@
 
 ### 手表端（独立 Wear OS 应用）
 
-- 基于 **Wear Material 3**（参考 Wraive）：`AppScaffold` + `ScreenScaffold`、`TransformingLazyColumn` 鱼眼列表、`Button` / `FilledTonalButton` / `SwitchButton` 等 M3 组件，`MotionScheme.expressive()` 动效；顶部弧形 `TimeText`；`HorizontalPagerScaffold` + M3 `HorizontalPageIndicator` 负责底部页指示器，翻页时浮出、停稳后淡出，翻页吸附用 Wear M3 的弹簧手感。
+- 基于 **Wear Material 3**：`AppScaffold` + `ScreenScaffold`、`TransformingLazyColumn` 鱼眼列表、`Button` / `FilledTonalButton` / `SwitchButton` 等 M3 组件、`MotionScheme.expressive()` 动效；顶部弧形 `TimeText`。
+- **翻页导航**：`HorizontalPagerScaffold` 自带的 M3 `HorizontalPageIndicator`，翻页时底边浮出、停稳后淡出；翻页吸附用 `PagerScaffoldDefaults.snapWithSpringFlingBehavior`。
+- **滚动指示条**：Wear M3 的 `ScrollIndicator`（`ScreenScaffold` 默认），右侧细轨道配圆头拇指，跟随滚动出现、停稳后淡出。
 - 四页：**此刻**（课程名、地点、剩余分钟 + 贴表盘边缘的进度环）／**今日**（今日课程列表）／**日历**（月历；点任意一天先看那一周的周一到周日，再点一天看当天课表）／**设置**。
 - **进度环**：进入「此刻」时从 0 平滑转到当前进度。
-- **滚动指示条**：Wear M3 的 `ScrollIndicator`（`ScreenScaffold` 默认，和 Wraive 一致），右侧细轨道配圆头拇指，跟随滚动出现、停稳后淡出。
 - **首次运行提示**：第一次打开、以及每次版本更新后，都会弹一次「首次运行会有些卡顿」的提示（系统还在做编译优化，放上充电座闲置一会儿即可）；调试模式里可以重置。
 - **设置里带调试模式**：动画实验室可以重播进度环、加载动画、覆盖层转场、滚动条，复位首次提示。
 - **二级页是独立的一层**：调休、学期、作息、课程、导入，以及「日历 → 某一周 → 某一天 → 某节课」，都铺在 Pager 之上；从屏幕右缘往右拖可以逐级返回（预测性返回），上一级同时放大归位。
@@ -64,7 +65,15 @@
 
 - 手机五套配色：**莓果红**、**电光紫**、**青苔绿**、**日光橘**、**钴海蓝**（或跟随壁纸动态取色）；手表四套：**陶土**、**苔绿**、**鸢尾**、**潮汐**。明暗模式：跟随系统 / 浅色 / 深色。
 - **调试模式**：设置 → 调试，打开后可以看弹窗动画、加载动画、页面转场与提示条。
-- 手机端图标来自 Material Icons Core；手表端使用 Compose for Wear OS 自带组件与自绘图形。
+
+## 界面参考
+
+界面的配色种子、形状语言与组件用法参考了下面两个开源项目，在此致谢：
+
+- **[Wraive](https://github.com/youshen2/Wraive)** —— 手表端的界面参考：Wear Material 3 的三层深色表面、`TransformingLazyColumn` 鱼眼列表、`EdgeButton`、`MotionScheme.expressive()` 动效，以及 `HorizontalPagerScaffold` 的用法。
+- **[Material3Expressive--Typecho](https://github.com/youshen2/Material3Expressive--Typecho)** —— 手机端的界面参考：MD3E 的五套高饱和种子配色、九瓣曲奇等有机几何日期戳、波浪分隔线、连接式按钮组与底部悬浮 Dock。
+
+应用内「设置 → 关于 → 开源项目使用说明」里也有这两个项目的入口，点一下即可跳转到 GitHub。
 
 ## 快速开始
 
@@ -100,7 +109,7 @@ keyPassword=******
 
 没有这个文件时，`assembleRelease` 会跳过签名，仍然可以正常构建和安装。
 
-单元测试：
+单元测试（含 Robolectric 渲染测试）：
 
 ```bash
 ./gradlew :app:testDebugUnitTest :wear:testDebugUnitTest
@@ -111,17 +120,17 @@ keyPassword=******
 ```
 .
 ├── android/
-│   ├── app/                    # 手机：Kotlin + Jetpack Compose + Material 3
+│   ├── app/                    # 手机：Kotlin + Jetpack Compose + Material 3 Expressive
 │   │   └── src/main/java/com/jielu/timetable/
 │   │       ├── MainActivity.kt
 │   │       ├── data/           # 课表模型、ScheduleStore、CourseSync、AppPrefs、WatchSender
-│   │       └── ui/             # 主题、导航胶囊、加载动画、波浪进度环、今日/日历/设置、各编辑面板
+│   │       └── ui/             # 主题、导航胶囊、有机形状与波浪线、加载动画、今日/日历/设置、各编辑面板
 │   └── wear/                   # 手表：Kotlin + Compose for Wear OS（Wear Material 3）
 │       ├── src/main/java/com/jielu/timetable/wear/
-│       │   ├── WearApp.kt      # 入口：四页 Pager、底边胶囊页点、二级页栈
-│       │   ├── ui/             # 此刻/今日/日历、设置与编辑页、弧形滚动条、覆盖层栈
+│       │   ├── WearApp.kt      # 入口：四页 Pager、M3 页指示器、二级页栈
+│       │   ├── ui/             # 此刻/今日/日历、设置与编辑页、覆盖层栈
 │       │   └── data/           # 课表模型、本地覆盖层、设置存储、Data Layer 接收
-│       └── src/test/           # 数据层单元测试
+│       └── src/test/           # 数据层单测 + Robolectric 渲染测试
 ├── docs/avatar.jpg             # README 头像
 ├── CHANGELOG.md
 ├── LICENSE
@@ -165,10 +174,10 @@ keyPassword=******
 ## 技术说明
 
 - **手机端**：单 Activity + Compose；`ScheduleStore` 用 `StateFlow` 推送课表，修改都是「拷贝数据 → 写入 SharedPreferences → 推送」。数据层与手表端同源（`ScheduleData`），作息/学期的联动规则由 `CourseSync` 这个纯函数实现。
-- **底部导航**：自绘胶囊容器 + `Animatable<Float>` 指示位置；`pointerInput` 监听横向拖动，拖动时实时换算到 0–2 的页码并立刻切页，松手用弹簧吸附；页面切换直接 `when` 切换，没有平移动画。
+- **底部导航**：自绘胶囊容器 + `Animatable<Float>` 指示位置；`pointerInput` 监听横向拖动，拖动时实时换算到 0–2 的页码并立刻切页，松手用弹簧吸附；点击不显示方形水波纹、不触发触觉反馈。
+- **M3E 形状与波浪**：`OrganicShape` 在极坐标下按 `1 - depth + depth·cos(nθ)` 生成轮廓，用作日期戳、周条与色块；`WavyDivider` 用 `Canvas` 画正弦线，压在标题、主卡与分组下面。
 - **M3E 加载动画**：`Canvas` 画超椭圆路径，指数在 2（圆）与 5.2（圆角方形）之间来回变化并叠加旋转。
-- **进度环波浪**：沿圆弧采样路径，半径叠一个向内传播的正弦波，波幅受 `Animatable` 控制；入场一次，之后周期性再来一次。
-- **手表端**：Compose for Wear OS（Material 2，稳定版），`ScalingLazyColumn` 负责曲率与缩放，`TimeText` 显示系统时间，页面用 `HorizontalPager` 左右切换。列表容器统一封装，右侧是自绘的 `ArcScrollIndicator`。`beyondBoundsPageCount = 1` 预组合相邻页。
+- **手表端**：Wear Material 3 1.5；`AppScaffold` + `ScreenScaffold` 管理 `TimeText`、`ScrollIndicator`；`TransformingLazyColumn` + `rememberTransformationSpec()` 做鱼眼缩放；`JieluListScope` 保留原 `item {}` / `items()` 的写法并在内部套变换；`HorizontalPagerScaffold` + Wear Foundation `HorizontalPager` 负责翻页。
 - **手表数据层**：手机用 `Wearable.getDataClient().putDataItem()` 发 `/jielu/data`，手表由 `WearableListenerService` 接收；基线 + `LocalOverrides` 对象级合并，避免每次重新解析 JSON。
 - **首次提示**：`SettingsStore.hintVersion` 记录上次看提示时的 `VERSION_CODE`，版本变了再弹一次。
 
@@ -184,7 +193,6 @@ keyPassword=******
 - **Wear OS 没有系统文件选择器**：AOSP 的 DocumentsUI 不在手表上，「从文件导入」里的文件选择器要靠第三方文件管理器（如 AnExplorer）顶上，且 Wear OS 4 的文件管理器常常只列媒体文件——课表文件可能得改名成 `.jpg` 才选得到；嫌麻烦就用应用文件夹列表那条路。
 - **调课只按日期生效**：把 A 日的课挪到 B 日时，B 日原有的课程会被临时替换，不会自动合并两套课表。
 - 手表端可以建课、删课、调休、改学期与作息，但**不能编辑已有的课程字段**（改名、换教室、改周次仍需在手机端做）。
-- 开发环境没有 Android 模拟器 / Wear 真机，界面以编译结果与数据层单元测试为准，细节以真机反馈为准。
 - 首次安装后的头几十秒可能有 ART 编译带来的卡顿，属于系统行为。
 
 ## 关于作者
@@ -197,19 +205,11 @@ keyPassword=******
   </tr>
   <tr>
     <td align="center"><b>WB</b></td>
-    <td><b>WorkBuddy</b><br/>设计与编码：Material You 排版、Wear OS 端、手机原生端、数据层与测试。</td>
-  </tr>
-  <tr>
-    <td align="center"><b>DS</b></td>
-    <td><b>DeepSeek</b><br/>AI 协作：设计与编码。</td>
-  </tr>
-  <tr>
-    <td align="center"><b>MM</b></td>
-    <td><b>MiniMax</b><br/>AI 协作：设计与编码。</td>
+    <td><b>WorkBuddy</b><br/>由 DeepSeek 和 MiniMax 编译。</td>
   </tr>
 </table>
 
-应用内也有作者署名（shyoka 与 WorkBuddy）：手机「设置 → 关于」，手表「设置 → 关于」。头像圆形裁切，点名字打开 GitHub 主页。
+应用内也有署名（shyoka 与 WorkBuddy）：手机「设置 → 关于」，手表「设置 → 关于」。头像圆形裁切，点名字打开 GitHub 主页。
 
 ## 许可证
 

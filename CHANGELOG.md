@@ -1,5 +1,15 @@
 # 更新日志
 
+## 1.11.3（手表 / 手机）— 2026-12-18
+
+### 修复
+
+- **手表页指示器跑到左上角**：Wear M3 1.5 的 `HorizontalPagerScaffold` 把传入的 `modifier` 加在**页指示器**上，而不是整块内容上。我们传了 `fillMaxSize()`，把指示器撑成整屏、内部内容落到了左上角。现在不再传 modifier，指示器回到底边居中。
+
+### 其他
+
+- 重写项目主页（README）：补充 Material 3 Expressive / Wear Material 3 的现状、界面参考（Wraive 与 Material3Expressive--Typecho）致谢，修掉技术说明里过时的波浪进度环 / Material 2 / 自绘滚动条描述。
+
 ## 1.11.2（手表 / 手机）— 2026-12-18
 
 ### 手表：滚动条与页指示器改成 Wraive 同款

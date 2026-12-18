@@ -116,9 +116,11 @@ fun WearApp() {
             Box(modifier = Modifier.fillMaxSize()) {
                 // Wraive 同款：HorizontalPagerScaffold 负责底部分页指示器（M3 的 HorizontalPageIndicator），
                 // 翻页时出现、停稳后淡出；滑动手感用 Wear M3 的弹簧吸附
+                // 注意：Wear M3 1.5 里 HorizontalPagerScaffold 的 modifier 是加在
+                // 页指示器上的，不是加在整块内容上；传 fillMaxSize 会把指示器撑到全屏、
+                // 内容落在左上角。这里保持默认，让指示器在底边居中。
                 HorizontalPagerScaffold(
                     pagerState = pagerState,
-                    modifier = Modifier.fillMaxSize(),
                     pageIndicatorAnimationSpec = PagerScaffoldDefaults.FadeOutAnimationSpec
                 ) {
                 HorizontalPager(
