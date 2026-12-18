@@ -282,37 +282,6 @@ fun ProgressRing(
     stroke: Dp = 6.dp,
     trackColor: Color = JieluColors.SurfaceHigh
 ) {
-    // 进度一变，波浪跟着涨起来再慢慢落回去；平时 amplitude 为 0，只剩一条干净的弧
-    val wave = remember { Animatable(0f) }
-    val phase = rememberInfiniteTransition(label = "wave").animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
-        label = "phase"
-    )
-    LaunchedEffect(Unit) {
-        var last = 0f
-        snapshotFlow { progress() }.collect { value ->
-            // 只在「从 0 涨起来」的入场时起波浪；之后每分钟的小补间不起浪
-            if (last < 0.02f && value > 0.02f) {
-                wave.snapTo(1.35f)
-                wave.animateTo(0f, tween(1100, easing = LinearEasing))
-            }
-            last = value
-        }
-    }
-
-    // 每隔一会儿再来一次小波浪，进度数字和圆环本身不动，只是表面上荡一下
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(6000)
-            if (wave.value <= 0.02f) {
-                wave.animateTo(1.05f, tween(300, easing = LinearEasing))
-                wave.animateTo(0f, tween(1500, easing = LinearEasing))
-            }
-        }
-    }
-
     Canvas(modifier = modifier) {
         val width = stroke.toPx()
         val inset = width / 2f + 3.dp.toPx()
@@ -320,9 +289,6 @@ fun ProgressRing(
         if (diameter <= 0f) return@Canvas
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         val arcSize = Size(diameter, diameter)
-        val radius = diameter / 2f
-        val cx = size.width / 2f
-        val cy = size.height / 2f
 
         drawArc(
             color = trackColor,
@@ -335,39 +301,14 @@ fun ProgressRing(
         )
         val value = progress().coerceIn(0f, 1f)
         if (value <= 0.002f) return@Canvas
-
-        val amp = wave.value
-        if (amp <= 0.01f) {
-            drawArc(
-                color = color,
-                startAngle = -90f,
-                sweepAngle = 360f * value,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = width, cap = StrokeCap.Round)
-            )
-            return@Canvas
-        }
-
-        // 沿弧线走一圈，半径上叠一个向内传播的正弦波；越过波峰的地方厚一点
-        val sweep = 360f * value
-        val steps = (sweep / 4f).toInt().coerceAtLeast(10)
-        val path = Path()
-        for (i in 0..steps) {
-            val frac = i / steps.toFloat()
-            val deg = -90f + sweep * frac
-            val rad = Math.toRadians(deg.toDouble())
-            val wobble = sin(rad * 7.0 - phase.value.toDouble()).toFloat() * amp * width * 0.85f * frac
-            val r = radius + wobble
-            val x = cx + cos(rad).toFloat() * r
-            val y = cy + sin(rad).toFloat() * r
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(
-            path,
-            color,
-            style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawArc(
+            color = color,
+            startAngle = -90f,
+            sweepAngle = 360f * value,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = width, cap = StrokeCap.Round)
         )
     }
 }

@@ -88,20 +88,48 @@ fun SettingsScreen(
         item {
             Section("外观") {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("主题颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    val supportsDynamic = android.os.Build.VERSION.SDK_INT >= 31
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("跟随壁纸取色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (supportsDynamic) "Android 12+ · Material You 动态配色"
+                                else "需要 Android 12 及以上",
+                                fontSize = 12.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.dynamicColor && supportsDynamic,
+                            enabled = supportsDynamic,
+                            onCheckedChange = { AppPrefs.setDynamicColor(it) }
+                        )
+                    }
+                    Text(
+                        "主题颜色" + if (prefs.dynamicColor && supportsDynamic) "（已跟随壁纸）" else "",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (prefs.dynamicColor && supportsDynamic) scheme.onSurfaceVariant else scheme.onSurface
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Palettes.all.forEach { palette ->
-                            val active = palette.key == prefs.palette
+                            val active = !prefs.dynamicColor && palette.key == prefs.palette
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(palette.seed)
+                                    .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
                                     .then(if (active) Modifier.border(3.dp, scheme.onSurface, CircleShape) else Modifier)
-                                    .clickable { AppPrefs.setPalette(palette.key) },
+                                    .clickable {
+                                        AppPrefs.setDynamicColor(false)
+                                        AppPrefs.setPalette(palette.key)
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (active) {
@@ -197,7 +225,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingRow(Icons.Filled.Star, "下载手表版", "Wear OS 3+ · 独立安装") {
-                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.10.2")
+                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.10.3")
                     }
                 }
             }
@@ -259,6 +287,9 @@ fun SettingsScreen(
                     }
                     SettingRow(Icons.Filled.Star, "开源信息", "MIT · github.com/shyoka/jielu") {
                         openUrl(context, "https://github.com/shyoka/jielu")
+                    }
+                    SettingRow(Icons.Filled.Star, "开源项目使用说明", "UI 参考：Wraive · Material3Expressive--Typecho") {
+                        onOpen(SheetHost.Credits)
                     }
                     SettingRow(Icons.Filled.Notifications, "意见反馈", "去 GitHub 提 issue") {
                         openUrl(context, "https://github.com/shyoka/jielu/issues")

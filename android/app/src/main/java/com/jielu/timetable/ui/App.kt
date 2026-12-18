@@ -107,7 +107,7 @@ fun JieluApp() {
         }
     }
 
-    JieluTheme(Palettes.byKey(prefs.palette), dark) {
+    JieluTheme(Palettes.byKey(prefs.palette), dark, prefs.dynamicColor) {
         // Surface 会把 LocalContentColor 设成 onBackground；缺了它，深色模式下
         // 没显式写颜色的文字会退回默认的黑色，直接看不见
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -376,9 +376,12 @@ private fun weekStrip(
 @Composable
 private fun heroCard(data: ScheduleData?, state: CourseState?) {
     val scheme = MaterialTheme.colorScheme
+    val tinted = state is CourseState.Active || state is CourseState.Upcoming
     Card(
         shape = RoundedCornerShape(30.dp),
-        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerHigh),
+        colors = CardDefaults.cardColors(
+            containerColor = if (tinted) scheme.primaryContainer else scheme.surfaceContainerHigh
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         when (state) {

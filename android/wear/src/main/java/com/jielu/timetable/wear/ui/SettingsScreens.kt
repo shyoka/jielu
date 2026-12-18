@@ -447,6 +447,11 @@ private fun SettingsHome(
                     textAlign = TextAlign.Center
                 )
                 Text(
+                    text = "UI 参考：Wraive · Material3Expressive--Typecho",
+                    style = MaterialTheme.typography.caption2,
+                    color = JieluColors.Muted
+                )
+                Text(
                     text = "节律 ${BuildConfig.VERSION_NAME} · MIT",
                     style = MaterialTheme.typography.caption2,
                     color = JieluColors.Muted

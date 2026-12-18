@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -110,8 +112,7 @@ fun ExpressiveLoading(
 }
 
 /**
- * 首页课程进度环：每次进入时从 0 长到当前进度，长出来的过程带一圈沿圆周传播的波浪，
- * 停稳后波浪衰减成一条平滑的圆弧。进度用 Canvas 直接画，不依赖布局。
+ * 首页课程进度环：进入这一节课时从 0 长到当前进度，之后每分钟的小变化只做短补间。
  */
 @Composable
 fun WaveProgressRing(
@@ -123,37 +124,16 @@ fun WaveProgressRing(
     restartKey: Any? = Unit
 ) {
     val animated = remember { Animatable(0f) }
-    val wave = remember { Animatable(0f) }
     val latest = rememberUpdatedState(progress)
-    val phase by rememberInfiniteTransition(label = "wave-phase").animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
-        label = "phase"
-    )
 
-    // 进入这一节课时从 0 长到当前进度，之后每分钟的小变化只做短补间，不重播
     LaunchedEffect(restartKey) {
         animated.snapTo(0f)
-        wave.snapTo(1.0f)
         animated.animateTo(
             latest.value.coerceIn(0f, 1f),
             tween(1100, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
         )
-        wave.animateTo(0f, tween(900, easing = LinearEasing))
         snapshotFlow { latest.value.coerceIn(0f, 1f) }.collect { target ->
             animated.animateTo(target, tween(520, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)))
-        }
-    }
-
-    // 每隔一会儿再来一次小波浪，进度不变，只是圆环表面荡一下
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(6000)
-            if (wave.value <= 0.02f) {
-                wave.animateTo(0.7f, tween(300, easing = LinearEasing))
-                wave.animateTo(0f, tween(1500, easing = LinearEasing))
-            }
         }
     }
 
@@ -163,29 +143,18 @@ fun WaveProgressRing(
         val center = Offset(size.width / 2f, size.height / 2f)
         drawCircle(trackColor, radius = radius, center = center, style = Stroke(stroke, cap = StrokeCap.Round))
 
-        val p = animated.value
-        if (p <= 0.004f) return@Canvas
-        val sweep = 360f * p
-        val steps = (sweep / 3f).toInt().coerceAtLeast(8)
-        // 波幅压到半径方向不到 3dp：只是表面轻轻荡一下，不再把圆环拧成波浪线
-        val amplitude = wave.value * stroke * 0.34f
-        val path = Path()
-        for (i in 0..steps) {
-            val frac = i / steps.toFloat()
-            val angle = -90f + sweep * frac
-            val rad = Math.toRadians(angle.toDouble())
-            val wobble = if (amplitude > 0.01f) {
-                sin(rad * 6.5 - phase.toDouble()).toFloat() * amplitude * frac
-            } else 0f
-            val r = radius + wobble
-            val x = center.x + cos(rad).toFloat() * r
-            val y = center.y + sin(rad).toFloat() * r
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-        // 弧线末端的小圆点，让"走到哪了"更清楚
-        val endRad = Math.toRadians((-90f + sweep).toDouble())
+        val value = animated.value
+        if (value <= 0.004f) return@Canvas
+        drawArc(
+            color = color,
+            startAngle = -90f,
+            sweepAngle = 360f * value,
+            useCenter = false,
+            topLeft = Offset(center.x - radius, center.y - radius),
+            size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+            style = Stroke(stroke, cap = StrokeCap.Round)
+        )
+        val endRad = Math.toRadians((-90f + 360f * value).toDouble())
         drawCircle(
             color = color,
             radius = stroke * 0.55f,
@@ -231,6 +200,8 @@ fun NavCapsule(
             .padding(horizontal = 22.dp, vertical = 12.dp)
             .height(62.dp)
             .onSizeChanged { width = it.width }
+            // 悬浮 Dock：带一层柔和投影，像参考主题里的 Floating Navigation Dock
+            .shadow(14.dp, RoundedCornerShape(31.dp), clip = false)
             .clip(RoundedCornerShape(31.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .pointerInput(count) {
@@ -294,7 +265,11 @@ fun NavCapsule(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable {
+                        // 不显示方形水波纹，也不触发触觉反馈 —— 导航是个圆胶囊，方形反馈会露出来
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
                             scope.launch {
                                 dragging = false
                                 fraction.animateTo(index.toFloat(), spring(dampingRatio = 0.82f, stiffness = 420f))

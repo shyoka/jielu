@@ -14,11 +14,13 @@ import androidx.compose.ui.graphics.lerp
 data class Palette(val key: String, val label: String, val seed: Color)
 
 object Palettes {
+    // 种子色取自参考主题 Material3Expressive--Typecho 的五套高饱和配色
     val all = listOf(
-        Palette("clay", "陶土", Color(0xFFAD5841)),
-        Palette("moss", "苔藓", Color(0xFF4F715B)),
-        Palette("iris", "鸢尾", Color(0xFF6F5B93)),
-        Palette("tide", "海盐", Color(0xFF456B81))
+        Palette("berry", "莓果红", Color(0xFF9B2362)),
+        Palette("violet", "电光紫", Color(0xFF5D3FD3)),
+        Palette("lime", "青苔绿", Color(0xFF2D6B2E)),
+        Palette("tangerine", "日光橘", Color(0xFFB03A16)),
+        Palette("cobalt", "钴海蓝", Color(0xFF1556C9))
     )
 
     fun byKey(key: String?): Palette = all.firstOrNull { it.key == key } ?: all[0]
@@ -102,8 +104,19 @@ fun darkScheme(p: Palette): ColorScheme {
 }
 
 @Composable
-fun JieluTheme(palette: Palette, dark: Boolean, content: @Composable () -> Unit) {
-    val scheme = if (dark) darkScheme(palette) else lightScheme(palette)
+fun JieluTheme(
+    palette: Palette,
+    dark: Boolean,
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scheme = if (dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        if (dark) androidx.compose.material3.dynamicDarkColorScheme(context)
+        else androidx.compose.material3.dynamicLightColorScheme(context)
+    } else {
+        if (dark) darkScheme(palette) else lightScheme(palette)
+    }
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme = scheme, content = content)
     }

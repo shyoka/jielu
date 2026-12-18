@@ -86,6 +86,7 @@ sealed interface SheetHost {
     data object Backup : SheetHost
     data object Debug : SheetHost
     data object About : SheetHost
+    data object Credits : SheetHost
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -164,7 +165,8 @@ fun SheetLayer(
                 SheetHost.Term -> TermContent(data = data, onToast = notify, onClose = onDismiss)
                 SheetHost.Backup -> BackupContent(data = data, onToast = notify, onClose = onDismiss)
                 SheetHost.Debug -> DebugContent(onDebugLoading = onDebugLoading, onClose = onDismiss)
-                SheetHost.About -> AboutContent(onClose = onDismiss)
+                SheetHost.About -> AboutContent(onClose = onDismiss, onCredits = { onReplace(SheetHost.Credits) })
+                SheetHost.Credits -> CreditsContent(onClose = onDismiss)
             }
             if (notice.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
@@ -1007,7 +1009,7 @@ private fun DebugContent(onDebugLoading: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun AboutContent(onClose: () -> Unit) {
+private fun AboutContent(onClose: () -> Unit, onCredits: () -> Unit) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     var privacy by remember { mutableStateOf(false) }
@@ -1061,6 +1063,23 @@ private fun AboutContent(onClose: () -> Unit) {
             )
         }
     }
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHigh)
+            .clickable(onClick = onCredits)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("开源项目使用说明", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text("界面参考的两个开源项目", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+        }
+        Text("查看", fontSize = 12.sp, color = scheme.primary)
+    }
     Spacer(Modifier.height(8.dp))
     Text(
         "节律 ${BuildConfig.VERSION_NAME} · MIT License",
@@ -1091,6 +1110,55 @@ private fun AuthorRow(name: String, url: String, context: Context) {
         )
         Spacer(Modifier.width(12.dp))
         Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+    }
+}
+
+@Composable
+private fun CreditsContent(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    SheetTitle("开源项目", "UI 参考与致谢", onClose)
+    Text(
+        "这一版的界面参考了下面两个开源项目，点击任意一项可以跳转到 GitHub 仓库。",
+        fontSize = 13.sp,
+        color = scheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(12.dp))
+    CreditRow(
+        title = "Wraive",
+        desc = "手表端 UI 参考 · 为 Wear OS 打造的 AI 助手",
+        url = "https://github.com/youshen2/Wraive",
+        context = context
+    )
+    Spacer(Modifier.height(10.dp))
+    CreditRow(
+        title = "Material3Expressive--Typecho",
+        desc = "手机端 UI 参考 · Material 3 Expressive 风格博客主题",
+        url = "https://github.com/youshen2/Material3Expressive--Typecho",
+        context = context
+    )
+}
+
+@Composable
+private fun CreditRow(title: String, desc: String, url: String, context: Context) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHigh)
+            .clickable { openUrl(context, url) }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+            Spacer(Modifier.height(2.dp))
+            Text(desc, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            Spacer(Modifier.height(2.dp))
+            Text(url.removePrefix("https://"), fontSize = 11.sp, color = scheme.onSurfaceVariant)
+        }
+        Text("打开 ↗", fontSize = 12.sp, color = scheme.primary)
     }
 }
 

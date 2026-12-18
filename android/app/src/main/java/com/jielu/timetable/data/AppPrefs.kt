@@ -7,8 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 /** 手机端的界面偏好：深浅模式、主题色、调试模式。 */
 data class UiPrefs(
     val theme: String = "auto",   // auto | light | dark
-    val palette: String = "clay",
-    val debug: Boolean = false
+    val palette: String = "berry",
+    val debug: Boolean = false,
+    /** Android 12+ 跟随系统壁纸取色（Material You）。 */
+    val dynamicColor: Boolean = true
 )
 
 object AppPrefs {
@@ -16,6 +18,7 @@ object AppPrefs {
     private const val KEY_THEME = "theme"
     private const val KEY_PALETTE = "palette"
     private const val KEY_DEBUG = "debug"
+    private const val KEY_DYNAMIC = "dynamicColor"
 
     private var appContext: Context? = null
     private val _prefs = MutableStateFlow(UiPrefs())
@@ -27,14 +30,16 @@ object AppPrefs {
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _prefs.value = UiPrefs(
             theme = sp.getString(KEY_THEME, "auto") ?: "auto",
-            palette = sp.getString(KEY_PALETTE, "clay") ?: "clay",
-            debug = sp.getBoolean(KEY_DEBUG, false)
+            palette = sp.getString(KEY_PALETTE, "berry") ?: "berry",
+            debug = sp.getBoolean(KEY_DEBUG, false),
+            dynamicColor = sp.getBoolean(KEY_DYNAMIC, true)
         )
     }
 
     fun setTheme(value: String) = update { it.copy(theme = value) }
     fun setPalette(value: String) = update { it.copy(palette = value) }
     fun setDebug(value: Boolean) = update { it.copy(debug = value) }
+    fun setDynamicColor(value: Boolean) = update { it.copy(dynamicColor = value) }
 
     private fun update(block: (UiPrefs) -> UiPrefs) {
         val next = block(_prefs.value)
@@ -43,6 +48,7 @@ object AppPrefs {
             ?.putString(KEY_THEME, next.theme)
             ?.putString(KEY_PALETTE, next.palette)
             ?.putBoolean(KEY_DEBUG, next.debug)
+            ?.putBoolean(KEY_DYNAMIC, next.dynamicColor)
             ?.apply()
     }
 }
