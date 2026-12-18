@@ -199,6 +199,15 @@ private fun SheetTitle(kicker: String, title: String, onClose: () -> Unit) {
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.SemiBold
     )
+    WavyDivider(
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .width(44.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+        amplitude = 1.7.dp,
+        wavelength = 9.dp,
+        strokeWidth = 1.8.dp
+    )
     Spacer(Modifier.height(12.dp))
 }
 

@@ -248,10 +248,10 @@ fun TodayScreen(
                         contentDescription = "添加课程",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
+                            .size(36.dp)
+                            .clip(OrganicShapes.blob)
                             .background(MaterialTheme.colorScheme.primaryContainer)
-                            .padding(6.dp)
+                            .padding(8.dp)
                     )
                 }
             }
@@ -302,6 +302,16 @@ private fun todayHeader(data: ScheduleData?, date: LocalDate, count: Int, minute
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp
         )
+        // MD3E 的波浪线：标题下面压一小段，给整页定个调
+        WavyDivider(
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .width(58.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+            amplitude = 1.8.dp,
+            wavelength = 10.dp,
+            strokeWidth = 2.dp
+        )
     }
 }
 
@@ -338,11 +348,11 @@ private fun weekStrip(
                 Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
+                        .size(34.dp)
+                        .clip(OrganicShapes.cookie9)
                         .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                         .then(
-                            if (isToday && !isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            if (isToday && !isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, OrganicShapes.cookie9)
                             else Modifier
                         ),
                     contentAlignment = Alignment.Center
@@ -384,6 +394,7 @@ private fun heroCard(data: ScheduleData?, state: CourseState?) {
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
+        Column {
         when (state) {
             is CourseState.Active -> {
                 val tone = courseColor(state.course.tone, isDarkColors())
@@ -487,6 +498,17 @@ private fun heroCard(data: ScheduleData?, state: CourseState?) {
                     )
                 }
             }
+        }
+        WavyDivider(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 14.dp),
+            color = scheme.onSurfaceVariant.copy(alpha = 0.30f),
+            amplitude = 1.5.dp,
+            wavelength = 12.dp,
+            strokeWidth = 1.6.dp
+        )
         }
     }
 }

@@ -35,11 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.rememberScalingLazyListState
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.jielu.timetable.wear.data.Course
 import com.jielu.timetable.wear.data.ScheduleData
 import com.jielu.timetable.wear.data.weekdayCN
@@ -106,13 +104,13 @@ fun CalendarScreen(
             ) {
                 Text(
                     text = "${month.monthValue} 月",
-                    style = MaterialTheme.typography.title3,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1
                 )
                 Text(
                     text = if (month == thisMonth) "${month.year}" else "回今天",
-                    style = MaterialTheme.typography.caption2,
-                    color = if (month == thisMonth) JieluColors.Muted else MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = if (month == thisMonth) JieluColors.Muted else MaterialTheme.colorScheme.primary,
                     maxLines = 1
                 )
             }
@@ -125,7 +123,7 @@ fun CalendarScreen(
             WEEK_HEADS.forEach { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -159,7 +157,7 @@ fun CalendarScreen(
         if (data == null) {
             Text(
                 text = if (loading) "正在载入" else "还没有课表",
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -230,16 +228,16 @@ private fun DayCell(
             modifier = Modifier
                 .size(16.dp)
                 .clip(CircleShape)
-                .background(if (isToday) MaterialTheme.colors.primary else Color.Transparent),
+                .background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "${date.dayOfMonth}",
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.bodyExtraSmall,
                 color = when {
-                    isToday -> MaterialTheme.colors.onPrimary
+                    isToday -> MaterialTheme.colorScheme.onPrimary
                     !inMonth -> JieluColors.Muted.copy(alpha = 0.28f)
-                    hasCourse -> MaterialTheme.colors.primary
+                    hasCourse -> MaterialTheme.colorScheme.primary
                     else -> JieluColors.OnSurface
                 },
                 textAlign = TextAlign.Center,
@@ -291,7 +289,7 @@ fun WeekScreen(
     }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -302,7 +300,7 @@ fun WeekScreen(
             ) {
                 Text(
                     text = "${monday.monthValue}/${monday.dayOfMonth} – ${sunday.monthValue}/${sunday.dayOfMonth}",
-                    style = MaterialTheme.typography.title2
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Text(
                     text = when {
@@ -310,7 +308,7 @@ fun WeekScreen(
                         week <= 0 -> "开学前"
                         else -> "第 $week 周" + if (parity.isNotEmpty()) " · $parity" else ""
                     },
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -365,8 +363,8 @@ private fun WeekRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = when {
-                    selected -> MaterialTheme.colors.onPrimary
-                    isToday -> MaterialTheme.colors.primary
+                    selected -> MaterialTheme.colorScheme.onPrimary
+                    isToday -> MaterialTheme.colorScheme.primary
                     else -> JieluColors.OnSurface
                 }
             )
@@ -385,13 +383,13 @@ private fun WeekRow(
         onClick = onClick,
         colors = if (selected) {
             ChipDefaults.primaryChipColors(
-                backgroundColor = MaterialTheme.colors.primary,
-                contentColor = MaterialTheme.colors.onPrimary,
-                secondaryContentColor = MaterialTheme.colors.onPrimary
+                backgroundColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                secondaryContentColor = MaterialTheme.colorScheme.onPrimary
             )
         } else {
             ChipDefaults.secondaryChipColors(
-                contentColor = if (isToday) MaterialTheme.colors.primary else JieluColors.OnSurface,
+                contentColor = if (isToday) MaterialTheme.colorScheme.primary else JieluColors.OnSurface,
                 secondaryContentColor = JieluColors.Muted
             )
         }
@@ -427,7 +425,7 @@ fun DayScreen(
     val minutesNow = remember(date) { ScheduleData.nowMinutes() }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 24.dp)
     ) {
@@ -438,12 +436,12 @@ fun DayScreen(
             ) {
                 Text(
                     text = "${date.monthValue}/${date.dayOfMonth}",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
                 Text(
                     text = weekdayCN(date) + if (date == today) " · 今天" else "",
-                    style = MaterialTheme.typography.title2
+                    style = MaterialTheme.typography.titleMedium
                 )
                 Text(
                     text = when {
@@ -451,15 +449,15 @@ fun DayScreen(
                         week <= 0 -> "开学前"
                         else -> "第 $week 周" + if (parity.isNotEmpty()) " · $parity" else ""
                     },
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
                 if (adjustment != null) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = adjustmentLabel(adjustment),
-                        style = MaterialTheme.typography.caption2,
-                        color = MaterialTheme.colors.primary,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -478,7 +476,7 @@ fun DayScreen(
             item {
                 Text(
                     text = "这天没有课",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)

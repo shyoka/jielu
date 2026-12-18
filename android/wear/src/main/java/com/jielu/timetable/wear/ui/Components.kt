@@ -17,9 +17,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -37,27 +38,38 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.ScalingLazyColumn
-import androidx.wear.compose.material.ScalingLazyListScope
-import androidx.wear.compose.material.ScalingLazyListState
-import androidx.wear.compose.material.Text
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SwitchButton
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.TransformationSpec
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
@@ -78,27 +90,77 @@ fun rememberNowState(): State<LocalDateTime> {
 }
 
 /**
+ * Wear M3 鱼眼列表的作用域：和原来的 ScalingLazyListScope 一样写 `item {}` / `items()`，
+ * 内部给每一项套上 TransformingLazyColumn 的高度变换和缩放，滚到表盘边缘自然变小。
+ */
+class JieluListScope internal constructor(
+    private val scope: TransformingLazyColumnScope,
+    private val spec: TransformationSpec,
+    private val isRound: Boolean
+) {
+    fun item(key: Any? = null, content: @Composable () -> Unit) {
+        scope.item(key = key) {
+            JieluItemFrame(spec, isRound, content)
+        }
+    }
+
+    fun items(count: Int, key: ((Int) -> Any)? = null, content: @Composable (Int) -> Unit) {
+        scope.items(count = count, key = key) { index ->
+            JieluItemFrame(spec, isRound) { content(index) }
+        }
+    }
+}
+
+@Composable
+private fun TransformingLazyColumnItemScope.JieluItemFrame(
+    spec: TransformationSpec,
+    isRound: Boolean,
+    content: @Composable () -> Unit
+) {
+    val modifier = if (isRound) {
+        Modifier
+            .fillMaxWidth()
+            .transformedHeight(this, spec)
+            .graphicsLayer {
+                with(spec) { applyContainerTransformation(scrollProgress) }
+            }
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(modifier) { content() }
+}
+
+/**
  * 圆表上的标准滚动容器。
  *
- * 底部不再用 Material 的 PositionIndicator —— 它滚动结束就淡出，而且每帧都在重组。
- * 这里换成 [ArcScrollIndicator]：贴右侧表盘弧线、平时完全隐身，只在真的滚动时出现。
+ * 换成 Wear Material 3 的 [TransformingLazyColumn]：越靠近屏幕边缘的条目越小越淡，
+ * 像 Wraive 那样有鱼眼纵深；滚动条仍然用 [ArcScrollIndicator]（只在滚动时出现）。
  */
 @Composable
 fun ScrollColumn(
-    state: ScalingLazyListState,
+    state: TransformingLazyColumnState,
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 26.dp),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(4.dp),
-    content: ScalingLazyListScope.() -> Unit
+    content: JieluListScope.() -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        ScalingLazyColumn(
+    val spec = rememberTransformationSpec()
+    val isRound = LocalConfiguration.current.isScreenRound
+    // ScreenScaffold 负责和 AppScaffold 协作：滚动时把顶部时间收起、把弧形滚动条对齐到表盘边缘
+    ScreenScaffold(
+        scrollState = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        scrollIndicator = { ArcScrollIndicator(state) }
+    ) { padding ->
+        TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
             verticalArrangement = verticalArrangement,
-            contentPadding = contentPadding,
-            content = content
-        )
-        ArcScrollIndicator(state = state)
+            contentPadding = padding,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            with(JieluListScope(this, spec, isRound)) { content() }
+        }
     }
 }
 
@@ -114,8 +176,8 @@ fun ScrollColumn(
  * 位置和透明度都在绘制阶段读取，滚动时只重绘这一小块，不牵动整页重组。
  */
 @Composable
-fun ArcScrollIndicator(state: ScalingLazyListState, modifier: Modifier = Modifier) {
-    val thumbColor = MaterialTheme.colors.primary
+fun ArcScrollIndicator(state: TransformingLazyColumnState, modifier: Modifier = Modifier) {
+    val thumbColor = MaterialTheme.colorScheme.primary
     val follow = remember { ScrollFollow() }
 
     // 滚动时亮，松手后再挂一会儿
@@ -207,9 +269,8 @@ fun ArcScrollIndicator(state: ScalingLazyListState, modifier: Modifier = Modifie
 /**
  * 滚动位置 + 阻尼跟随。
  *
- * 位置取「第一个可见条目 + 它在视口上方被卷走的比例」：比例用未缩放的高度来算，
- * 不会因为条目靠近表盘边缘被缩小而抖；条目交接时是连续的，指示块不会再一格一格地跳。
- * 跟随用指数阻尼，目标每帧更新一次，画出来的值慢半拍，手感就软了。
+ * 用可见项在视口里的比例算进度（TransformingLazyColumn 给出的是未变换前的比例），
+ * 条目交接时连续，不会因为边缘缩放而抖；跟随用指数阻尼，画出来的值慢半拍。
  */
 private class ScrollFollow {
     var progress by mutableFloatStateOf(0f)
@@ -219,24 +280,19 @@ private class ScrollFollow {
     var initialised = false
 
     /** @return 列表里有没有可用的测量结果 */
-    fun measure(state: ScalingLazyListState): Boolean {
+    fun measure(state: TransformingLazyColumnState): Boolean {
         val info = state.layoutInfo
         val total = info.totalItemsCount
-        val visible = info.visibleItemsInfo
+        val visible = info.visibleItems
         if (total <= 1 || visible.isEmpty()) return false
-        // 自动居中的占位项索引会被报成 -1，跳过它
-        val first = visible.minByOrNull { if (it.index < 0) Int.MAX_VALUE else it.index } ?: return false
-        if (first.index < 0) return false
-        val extent = (if (first.unadjustedSize > 0) first.unadjustedSize else first.size).toFloat()
-        if (extent <= 0f) return false
-        // unadjustedOffset 是「条目中心到视口中心线」的距离（ScalingLazyColumn 默认
-        // 的 ItemCenter 锚点）。减掉半个条目、再加上半屏，就得到条目顶部到内容区顶部的距离。
-        val centerLine = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-        val top = first.unadjustedOffset - extent / 2f + centerLine - info.beforeContentPadding
+        val first = visible.minByOrNull { it.index } ?: return false
+        val top = first.scrollProgress.topOffsetFraction
+        val bottom = first.scrollProgress.bottomOffsetFraction
+        if (top.isNaN() || bottom.isNaN()) return false
+        val extent = (bottom - top).coerceAtLeast(0.0001f)
         val within = (-top / extent).coerceIn(0f, 0.999f)
         val span = (total - visible.size).coerceAtLeast(1)
         val raw = ((first.index + within) / span).coerceIn(0f, 1f)
-        // 两端直接钉死，避免「总数里算了占位项」导致差一点点到不了头
         targetProgress = when {
             !state.canScrollBackward -> 0f
             !state.canScrollForward -> 1f
@@ -332,7 +388,7 @@ fun LoadingRing(
         animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing)),
         label = "morph"
     )
-    val accent = MaterialTheme.colors.primary
+    val accent = MaterialTheme.colorScheme.primary
     Canvas(modifier = modifier.size(diameter)) {
         val half = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -371,7 +427,7 @@ fun LoadingBlock(text: String = "", modifier: Modifier = Modifier) {
         if (text.isNotEmpty()) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted
             )
         }
@@ -383,8 +439,8 @@ fun LoadingBlock(text: String = "", modifier: Modifier = Modifier) {
 fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.caption2,
-        color = JieluColors.Muted,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 10.dp, top = 10.dp)
@@ -401,10 +457,10 @@ fun DetailRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = MaterialTheme.typography.caption2, color = JieluColors.Muted)
+        Text(text = label, style = MaterialTheme.typography.bodyExtraSmall, color = JieluColors.Muted)
         Text(
             text = value,
-            style = MaterialTheme.typography.caption1,
+            style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -412,8 +468,8 @@ fun DetailRow(label: String, value: String) {
 }
 
 /**
- * 小方形步进按钮，用在一行里放三四个（时间加减、周数增减）。
- * 比 Chip 更紧凑，命中区仍有 46dp。
+ * 圆形步进按钮，用在一行里放三四个（时间加减、周数增减）。
+ * 参考 Wear M3 的圆形按钮语言，命中区仍有 46dp。
  */
 @Composable
 fun StepButton(
@@ -426,19 +482,132 @@ fun StepButton(
     Box(
         modifier = modifier
             .size(size.dp)
-            .clip(RoundedCornerShape(15.dp))
+            .clip(CircleShape)
             .background(
-                if (accent) MaterialTheme.colors.primary.copy(alpha = 0.20f) else JieluColors.SurfaceHigh
+                if (accent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            style = if (size <= 40) MaterialTheme.typography.caption2 else MaterialTheme.typography.caption1,
+            style = if (size <= 40) MaterialTheme.typography.bodyExtraSmall else MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            color = if (accent) MaterialTheme.colors.primary else JieluColors.OnSurface
+            color = if (accent) MaterialTheme.colorScheme.onPrimaryContainer else JieluColors.OnSurface
         )
     }
+}
+
+/* ---------- Chip 的 Wear M3 实现 ---------- */
+
+/**
+ * Chip 的配色。Wear Material 3 没有 Chip，这一版把原来的 Chip 换成 M3 的
+ * 全圆角按钮：主色 Chip 用 [Button]（filled），次级 Chip 用 [FilledTonalButton]。
+ */
+data class JieluChipColors(
+    internal val containerColor: Color,
+    internal val contentColor: Color,
+    internal val secondaryContentColor: Color,
+    internal val primary: Boolean
+)
+
+object ChipDefaults {
+    @Composable
+    fun primaryChipColors(
+        backgroundColor: Color = Color.Unspecified,
+        contentColor: Color = Color.Unspecified,
+        secondaryContentColor: Color = Color.Unspecified
+    ): JieluChipColors {
+        val scheme = MaterialTheme.colorScheme
+        val bg = if (backgroundColor == Color.Unspecified) scheme.primary else backgroundColor
+        val fg = if (contentColor == Color.Unspecified) scheme.onPrimary else contentColor
+        return JieluChipColors(
+            containerColor = bg,
+            contentColor = fg,
+            secondaryContentColor = if (secondaryContentColor == Color.Unspecified) fg else secondaryContentColor,
+            primary = true
+        )
+    }
+
+    @Composable
+    fun secondaryChipColors(
+        containerColor: Color = Color.Unspecified,
+        contentColor: Color = Color.Unspecified,
+        secondaryContentColor: Color = Color.Unspecified
+    ): JieluChipColors {
+        val scheme = MaterialTheme.colorScheme
+        return JieluChipColors(
+            containerColor = if (containerColor == Color.Unspecified) scheme.surfaceContainerHigh else containerColor,
+            contentColor = if (contentColor == Color.Unspecified) scheme.onSurface else contentColor,
+            secondaryContentColor = if (secondaryContentColor == Color.Unspecified) scheme.onSurfaceVariant else secondaryContentColor,
+            primary = false
+        )
+    }
+}
+
+/**
+ * 兼容原先调用方式的 Chip：内部是 Wear M3 的圆角按钮，
+ * 自动继承列表的鱼眼变换（因为整项在 JieluItemFrame 里已经缩放过，这里不再传 transformation）。
+ */
+@Composable
+fun Chip(
+    modifier: Modifier = Modifier,
+    label: @Composable () -> Unit,
+    secondaryLabel: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+    colors: JieluChipColors = ChipDefaults.secondaryChipColors(),
+    enabled: Boolean = true
+) {
+    val merged = modifier.heightIn(min = 52.dp)
+    if (colors.primary) {
+        Button(
+            onClick = onClick,
+            modifier = merged,
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.containerColor,
+                contentColor = colors.contentColor,
+                secondaryContentColor = colors.secondaryContentColor,
+                iconColor = colors.contentColor
+            ),
+            label = { label() },
+            secondaryLabel = secondaryLabel?.let { { it() } }
+        )
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = merged,
+            enabled = enabled,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colors.containerColor,
+                contentColor = colors.contentColor,
+                secondaryContentColor = colors.secondaryContentColor,
+                iconColor = colors.contentColor
+            ),
+            label = { label() },
+            secondaryLabel = secondaryLabel?.let { { it() } }
+        )
+    }
+}
+
+/** 兼容原先调用方式的 ToggleChip：内部是 Wear M3 的 [SwitchButton]。 */
+@Composable
+fun ToggleChip(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    label: @Composable () -> Unit,
+    secondaryLabel: (@Composable () -> Unit)? = null,
+    toggleControl: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true
+) {
+    SwitchButton(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        label = { label() },
+        secondaryLabel = secondaryLabel?.let { { it() } }
+    )
 }

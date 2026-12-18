@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material3.MaterialTheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
@@ -146,7 +146,7 @@ fun <T : Any> StackLayer(
                         scaleX = scale
                         scaleY = scale
                     }
-                    .background(MaterialTheme.colors.background)
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 // 被盖住的页面点不到，回调给空实现即可
                 content(below, {}, {})
@@ -169,7 +169,7 @@ fun <T : Any> StackLayer(
                     shape = RoundedCornerShape(radius)
                     clip = radius > 0.5f
                 }
-                .background(MaterialTheme.colors.background)
+                .background(MaterialTheme.colorScheme.background)
         ) {
             content(top, requestBack, requestExit)
         }

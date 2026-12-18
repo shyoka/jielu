@@ -1,5 +1,27 @@
 # 更新日志
 
+## 1.11.0（手表 / 手机）— 2026-12-18
+
+### 手表（迁移到 Wear Material 3，参考 Wraive）
+
+- **整套界面从 Wear Material 2 迁到 Wear Material 3 1.5**：主题换成 `ColorScheme` + `MotionScheme.expressive()`，四套配色重新映射成 M3 的主色 / 容器 / 三级表面（纯黑背景）；以后所有组件都吃同一套 M3 动效曲线。
+- **列表换成 `TransformingLazyColumn`**：滚到表盘边缘的条目会随鱼眼变换缩小、渐变，像 Wraive 的主列表；每一页外面包上 `ScreenScaffold`，滚动态由它统一协调顶部时间与弧形滚动条。
+- **根容器换成 `AppScaffold`**：顶部时间改用 Wear M3 的弧形 `TimeText`。
+- **Chip 全部换成 M3 按钮**：主色项是 `Button`（filled），次级项是 `FilledTonalButton`，默认就是胶囊形；开关项换成 Wear M3 的 `SwitchButton`；小步进按钮改成圆形，分组标题改成主色 `titleSmall`。
+- **进度环保持平滑圆弧**（没有波浪）。
+
+### 手机（更多 MD3E 元素）
+
+- **有机几何形状**：新增自绘的九瓣曲奇 / 四叶草 / 六瓣花 / 五瓣柔波轮廓。用在日历的今天与选中日日期戳、今日页周条的日期圆、主题色色块、两个「加课」按钮底。
+- **波浪线**：新增 `WavyDivider`，压在今日页标题、日历月份标题、选中日标题、设置分组与各底部弹层标题下面；首页主课程卡底部也加了一条低对比度波浪线。
+- **连接式按钮组**：深浅模式的三档（跟随系统 / 浅色 / 深色）收进同一颗胶囊，选中项填色加粗。
+- 关于页的「开源项目使用说明」继续保留 Wraive 与 Material3Expressive--Typecho 的入口。
+
+### 工程
+
+- Kotlin 升到 2.0.21（启用 Compose Compiler Gradle 插件），AGP 8.6.1，Compose BOM 2025.05.01（Compose 1.8.2 / Material3 1.3.2），`compileSdk 35`，Wear Compose 1.5.0。
+- 手机 1.11.0（versionCode 17），手表 1.11.0（versionCode 19），同一个 Release 发布。
+
 ## 1.10.3（手表 / 手机）— 2026-12-18
 
 ### 手机

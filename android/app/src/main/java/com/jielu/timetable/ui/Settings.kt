@@ -82,6 +82,15 @@ fun SettingsScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text("让节律更像你的节奏。", color = scheme.onSurfaceVariant, fontSize = 14.sp)
+                WavyDivider(
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .width(58.dp),
+                    color = scheme.primary.copy(alpha = 0.72f),
+                    amplitude = 1.8.dp,
+                    wavelength = 10.dp,
+                    strokeWidth = 2.dp
+                )
             }
         }
 
@@ -122,10 +131,11 @@ fun SettingsScreen(
                             val active = !prefs.dynamicColor && palette.key == prefs.palette
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
+                                    .size(46.dp)
+                                    // MD3E 有机形状：色块用九瓣曲奇轮廓，不再是正圆
+                                    .clip(OrganicShapes.cookie9)
                                     .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
-                                    .then(if (active) Modifier.border(3.dp, scheme.onSurface, CircleShape) else Modifier)
+                                    .then(if (active) Modifier.border(3.dp, scheme.onSurface, OrganicShapes.cookie9) else Modifier)
                                     .clickable {
                                         AppPrefs.setDynamicColor(false)
                                         AppPrefs.setPalette(palette.key)
@@ -139,18 +149,20 @@ fun SettingsScreen(
                         }
                     }
                     Text("深浅模式", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // MD3E 的连接式按钮组：三档收进同一颗胶囊里，选中项填色并加粗
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(scheme.surfaceContainerHighest)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
                             val active = prefs.theme == key
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(50))
                                     .background(if (active) scheme.secondaryContainer else Color.Transparent)
-                                    .border(
-                                        1.dp,
-                                        if (active) scheme.secondaryContainer else scheme.outlineVariant,
-                                        RoundedCornerShape(16.dp)
-                                    )
                                     .clickable {
                                         AppPrefs.setTheme(key)
                                         onToast(
@@ -166,6 +178,7 @@ fun SettingsScreen(
                                 Text(
                                     label,
                                     fontSize = 13.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
                                 )
                             }
@@ -225,7 +238,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingRow(Icons.Filled.Star, "下载手表版", "Wear OS 3+ · 独立安装") {
-                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.10.3")
+                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.11.0")
                     }
                 }
             }
@@ -318,7 +331,16 @@ private fun Section(title: String, content: @Composable () -> Unit) {
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+            modifier = Modifier.padding(start = 6.dp)
+        )
+        WavyDivider(
+            modifier = Modifier
+                .padding(start = 6.dp, top = 3.dp, bottom = 7.dp)
+                .width(26.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+            amplitude = 1.4.dp,
+            wavelength = 8.dp,
+            strokeWidth = 1.6.dp
         )
         Card(
             shape = RoundedCornerShape(24.dp),

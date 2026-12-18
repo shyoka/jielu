@@ -42,8 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -53,7 +56,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
@@ -289,5 +294,77 @@ fun NavCapsule(
                 }
             }
         }
+    }
+}
+
+/* ---------- M3E 有机形状与波浪线 ---------- */
+
+/**
+ * 极坐标下带 n 个瓣的有机轮廓：半径随角度做余弦起伏。
+ * 用来做参考主题里的「曲奇 / 四叶草 / 六瓣花」日期戳与色块。
+ */
+class OrganicShape(
+    private val lobes: Int,
+    private val depth: Float,
+    private val rotationDeg: Float = 0f
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val path = Path()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val rot = Math.toRadians(rotationDeg.toDouble())
+        val steps = 160
+        for (i in 0..steps) {
+            val a = i / steps.toFloat() * 2f * PI.toFloat()
+            val r = 1f - depth + depth * cos(lobes * a)
+            val x = cos(a + rot).toFloat() * cx * r
+            val y = sin(a + rot).toFloat() * cy * r
+            if (i == 0) path.moveTo(cx + x, cy + y) else path.lineTo(cx + x, cy + y)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
+}
+
+object OrganicShapes {
+    /** 九瓣曲奇：缓波纹边缘，作日期戳和色块。 */
+    val cookie9 = OrganicShape(lobes = 9, depth = 0.055f, rotationDeg = 8f)
+    /** 四叶草：更深的四个瓣。 */
+    val clover = OrganicShape(lobes = 4, depth = 0.15f, rotationDeg = 45f)
+    /** 六瓣花。 */
+    val flower = OrganicShape(lobes = 6, depth = 0.11f, rotationDeg = 15f)
+    /** 五瓣柔波，用作小图标底。 */
+    val blob = OrganicShape(lobes = 5, depth = 0.09f, rotationDeg = 20f)
+}
+
+/**
+ * MD3E 的波浪分隔线。参考主题在标题下、文章里用这种细浪线做节奏分隔。
+ * 宽高全部由调用方给，低端设备上就是一条 Path。
+ */
+@Composable
+fun WavyDivider(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+    amplitude: Dp = 2.dp,
+    wavelength: Dp = 11.dp,
+    strokeWidth: Dp = 2.dp
+) {
+    Canvas(modifier.height(amplitude * 2f + strokeWidth)) {
+        val amp = amplitude.toPx()
+        val len = wavelength.toPx().coerceAtLeast(1f)
+        val stroke = strokeWidth.toPx()
+        val mid = size.height / 2f
+        val path = Path()
+        val steps = (size.width / 2f).toInt().coerceIn(24, 400)
+        for (i in 0..steps) {
+            val x = size.width * i / steps
+            val y = mid + sin(x / len * 2f * PI.toFloat()) * amp
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path,
+            color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
     }
 }

@@ -32,11 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.rememberScalingLazyListState
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.jielu.timetable.wear.data.Course
 import com.jielu.timetable.wear.data.CourseState
 import com.jielu.timetable.wear.data.DayAdjustment
@@ -147,11 +145,11 @@ private fun ActiveContent(state: CourseState.Active, showRing: Boolean, visible:
             modifier = Modifier.padding(horizontal = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = "正在上课", style = MaterialTheme.typography.caption2, color = color)
+            Text(text = "正在上课", style = MaterialTheme.typography.bodyExtraSmall, color = color)
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = state.course.name,
-                style = MaterialTheme.typography.title1,
+                style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -159,7 +157,7 @@ private fun ActiveContent(state: CourseState.Active, showRing: Boolean, visible:
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = state.course.room,
-                style = MaterialTheme.typography.caption1,
+                style = MaterialTheme.typography.bodySmall,
                 color = JieluColors.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -167,7 +165,7 @@ private fun ActiveContent(state: CourseState.Active, showRing: Boolean, visible:
             Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = "还有 ${state.leftMinutes} 分钟",
-                style = MaterialTheme.typography.body1,
+                style = MaterialTheme.typography.bodyLarge,
                 color = color
             )
         }
@@ -183,13 +181,13 @@ private fun UpcomingContent(state: CourseState.Upcoming) {
     ) {
         Text(
             text = "${state.inMinutes} 分钟后",
-            style = MaterialTheme.typography.caption1,
+            style = MaterialTheme.typography.bodySmall,
             color = color
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = state.course.name,
-            style = MaterialTheme.typography.title1,
+            style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -197,7 +195,7 @@ private fun UpcomingContent(state: CourseState.Upcoming) {
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "${state.course.start} · ${state.course.room}",
-            style = MaterialTheme.typography.caption1,
+            style = MaterialTheme.typography.bodySmall,
             color = JieluColors.Muted,
             textAlign = TextAlign.Center,
             maxLines = 2
@@ -213,16 +211,16 @@ private fun MessageContent(title: String, big: String, hint: String) {
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.caption1,
+            style = MaterialTheme.typography.bodySmall,
             color = JieluColors.Muted,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(text = big, style = MaterialTheme.typography.display2)
+        Text(text = big, style = MaterialTheme.typography.displayMedium)
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = hint,
-            style = MaterialTheme.typography.caption2,
+            style = MaterialTheme.typography.bodyExtraSmall,
             color = JieluColors.Muted,
             textAlign = TextAlign.Center
         )
@@ -251,7 +249,7 @@ fun AgendaScreen(
     }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 24.dp)
     ) {
@@ -262,7 +260,7 @@ fun AgendaScreen(
             ) {
                 Text(
                     text = if (data != null) "${weekdayCN(date)} · 第 ${data.weekOf(date)} 周" else "今天",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
                 Text(
@@ -271,14 +269,14 @@ fun AgendaScreen(
                         courses.isEmpty() -> "没有课"
                         else -> "${courses.size} 节课"
                     },
-                    style = MaterialTheme.typography.title3
+                    style = MaterialTheme.typography.titleSmall
                 )
                 if (adjustment != null) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = adjustmentLabel(adjustment),
-                        style = MaterialTheme.typography.caption2,
-                        color = MaterialTheme.colors.primary,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -297,7 +295,7 @@ fun AgendaScreen(
                     } else {
                         Text(
                             text = "还没有课表",
-                            style = MaterialTheme.typography.caption2,
+                            style = MaterialTheme.typography.bodyExtraSmall,
                             color = JieluColors.Muted
                         )
                     }
@@ -316,7 +314,7 @@ fun AgendaScreen(
                 item {
                     Text(
                         text = if (today.isEmpty()) "今天可以慢一点" else "今天的课都上完了",
-                        style = MaterialTheme.typography.caption2,
+                        style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center
@@ -366,7 +364,7 @@ fun CourseChip(course: Course, isNow: Boolean, isPast: Boolean, onClick: () -> U
 @Composable
 fun CourseDetailScreen(course: Course, onBack: () -> Unit) {
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 24.dp)
     ) {
@@ -377,12 +375,12 @@ fun CourseDetailScreen(course: Course, onBack: () -> Unit) {
             ) {
                 Text(
                     text = "${course.start} – ${course.end}",
-                    style = MaterialTheme.typography.caption1,
+                    style = MaterialTheme.typography.bodySmall,
                     color = JieluColors.course(course.tone)
                 )
                 Text(
                     text = course.name,
-                    style = MaterialTheme.typography.title2,
+                    style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -410,7 +408,7 @@ fun CourseDetailScreen(course: Course, onBack: () -> Unit) {
             item {
                 Text(
                     text = course.note,
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center,
                     maxLines = 4,

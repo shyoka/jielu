@@ -44,14 +44,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.Icon
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.ToggleChip
-import androidx.wear.compose.material.ToggleChipDefaults
-import androidx.wear.compose.material.rememberScalingLazyListState
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.jielu.timetable.wear.BuildConfig
 import com.jielu.timetable.wear.R
 import com.jielu.timetable.wear.data.Course
@@ -223,7 +219,7 @@ private fun SettingsHome(
     } + if (localEdited) " · 本机已改" else ""
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -232,10 +228,10 @@ private fun SettingsHome(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "设置", style = MaterialTheme.typography.title3)
+                Text(text = "设置", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "${settings.palette.label} · $sourceLabel",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -289,12 +285,6 @@ private fun SettingsHome(
                 secondaryLabel = {
                     Text(if (settings.hideFinished) "今日只看要上的课" else "今日显示全部课程")
                 },
-                toggleControl = {
-                    Icon(
-                        imageVector = ToggleChipDefaults.switchIcon(checked = settings.hideFinished),
-                        contentDescription = null
-                    )
-                }
             )
         }
         item {
@@ -306,12 +296,6 @@ private fun SettingsHome(
                 secondaryLabel = {
                     Text(if (settings.showRing) "沿表盘一圈显示进度" else "只留文字，更省电")
                 },
-                toggleControl = {
-                    Icon(
-                        imageVector = ToggleChipDefaults.switchIcon(checked = settings.showRing),
-                        contentDescription = null
-                    )
-                }
             )
         }
 
@@ -325,12 +309,6 @@ private fun SettingsHome(
                 secondaryLabel = {
                     Text(if (settings.debug) "动画实验室已开启" else "开启后可快速预览动画")
                 },
-                toggleControl = {
-                    Icon(
-                        imageVector = ToggleChipDefaults.switchIcon(checked = settings.debug),
-                        contentDescription = null
-                    )
-                }
             )
         }
         if (settings.debug) {
@@ -349,8 +327,8 @@ private fun SettingsHome(
             item {
                 Text(
                     text = notice,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -423,8 +401,8 @@ private fun SettingsHome(
                 Column {
                     Text(
                         text = "shyoka",
-                        style = MaterialTheme.typography.title3,
-                        color = MaterialTheme.colors.primary
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -436,24 +414,24 @@ private fun SettingsHome(
             ) {
                 Text(
                     text = "手表可独立使用，不强制配对手机",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = "由 DeepSeek 和 MiniMax 编译",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = "UI 参考：Wraive · Material3Expressive--Typecho",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
                 Text(
                     text = "节律 ${BuildConfig.VERSION_NAME} · MIT",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -487,7 +465,7 @@ private fun PaletteRow(selectedKey: String) {
                     if (selected) {
                         Text(
                             text = "✓",
-                            style = MaterialTheme.typography.caption2,
+                            style = MaterialTheme.typography.bodyExtraSmall,
                             color = Color(palette.onAccent)
                         )
                     }
@@ -521,7 +499,7 @@ private fun AdjustmentListScreen(
     val adjustments = data?.adjustments.orEmpty()
     var armed by remember { mutableStateOf<String?>(null) }
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -530,10 +508,10 @@ private fun AdjustmentListScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "调休与调课", style = MaterialTheme.typography.title3)
+                Text(text = "调休与调课", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "在表上直接改，手机再推送也不覆盖",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -543,8 +521,8 @@ private fun AdjustmentListScreen(
             item {
                 Text(
                     text = notice,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -562,7 +540,7 @@ private fun AdjustmentListScreen(
             item {
                 Text(
                     text = "还没有临时调整",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -604,9 +582,9 @@ private fun AdjustmentListScreen(
                     },
                     colors = if (isArmed) {
                         ChipDefaults.primaryChipColors(
-                            backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.22f),
-                            contentColor = MaterialTheme.colors.primary,
-                            secondaryContentColor = MaterialTheme.colors.primary
+                            backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            secondaryContentColor = MaterialTheme.colorScheme.primary
                         )
                     } else {
                         ChipDefaults.secondaryChipColors()
@@ -632,7 +610,7 @@ private fun AdjustmentWizard(
 
     when (step) {
         0 -> ScrollColumn(
-            state = rememberScalingLazyListState(),
+            state = rememberTransformingLazyColumnState(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             item {
@@ -640,10 +618,10 @@ private fun AdjustmentWizard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "新建调整", style = MaterialTheme.typography.title3)
+                    Text(text = "新建调整", style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = "选一种，再选日期",
-                        style = MaterialTheme.typography.caption2,
+                        style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted
                     )
                 }
@@ -703,7 +681,7 @@ private fun AdjustmentWizard(
             val from = sourceDate
             val to = target
             ScrollColumn(
-                state = rememberScalingLazyListState(),
+                state = rememberTransformingLazyColumnState(),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 item {
@@ -711,10 +689,10 @@ private fun AdjustmentWizard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(text = "确认调整", style = MaterialTheme.typography.title3)
+                        Text(text = "确认调整", style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = "检查一下再保存",
-                            style = MaterialTheme.typography.caption2,
+                            style = MaterialTheme.typography.bodyExtraSmall,
                             color = JieluColors.Muted
                         )
                     }
@@ -730,17 +708,17 @@ private fun AdjustmentWizard(
                     ) {
                         Text(
                             text = from?.let { "${monthDay(it)} ${weekdayCN(it)}" } ?: "—",
-                            style = MaterialTheme.typography.title2
+                            style = MaterialTheme.typography.titleMedium
                         )
                         Text(
                             text = "↓ 把课调到这里",
-                            style = MaterialTheme.typography.caption2,
+                            style = MaterialTheme.typography.bodyExtraSmall,
                             color = JieluColors.Muted
                         )
                         Text(
                             text = to?.let { "${monthDay(it)} ${weekdayCN(it)}" } ?: "—",
-                            style = MaterialTheme.typography.title2,
-                            color = MaterialTheme.colors.primary
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -782,7 +760,7 @@ private fun DayPickerScreen(
     val week = weekOffset
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -791,10 +769,10 @@ private fun DayPickerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = title, style = MaterialTheme.typography.title3)
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = hint,
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -809,9 +787,9 @@ private fun DayPickerScreen(
                 StepButton("‹", { onWeekOffsetChange(weekOffset - 1) })
                 Text(
                     text = "${monday.monthValue}/${monday.dayOfMonth}\n– ${sunday.monthValue}/${sunday.dayOfMonth}",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     maxLines = 2,
-                    color = if (week == 0) MaterialTheme.colors.primary else JieluColors.OnSurface,
+                    color = if (week == 0) MaterialTheme.colorScheme.primary else JieluColors.OnSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -830,7 +808,7 @@ private fun DayPickerScreen(
                         text = if (date == today) "今天 · ${weekdayCN(date)}" else weekdayCN(date),
                         color = when {
                             disabled -> JieluColors.Muted.copy(alpha = 0.45f)
-                            date == today -> MaterialTheme.colors.primary
+                            date == today -> MaterialTheme.colorScheme.primary
                             else -> JieluColors.OnSurface
                         }
                     )
@@ -862,7 +840,7 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
     var hint by remember { mutableStateOf("") }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -871,10 +849,10 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "学期与周次", style = MaterialTheme.typography.title3)
+                Text(text = "学期与周次", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "开学日定单双周，周末数会一起收回课程",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -888,16 +866,16 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
             ) {
                 Text(
                     text = "${start.year}年${start.monthValue}月${start.dayOfMonth}日",
-                    style = MaterialTheme.typography.title3,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1
                 )
                 Text(
                     text = weekdayCN(start) + if (start.dayOfWeek.value != 1) " · 不是周一" else "",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = if (start.dayOfWeek.value == 1) {
                         JieluColors.Muted
                     } else {
-                        MaterialTheme.colors.primary
+                        MaterialTheme.colorScheme.primary
                     }
                 )
             }
@@ -937,7 +915,7 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
                 })
                 Text(
                     text = "$weeks 周",
-                    style = MaterialTheme.typography.title2,
+                    style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -956,7 +934,7 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
                     currentWeek % 2 == 1 -> "现在是第 $currentWeek 周 · 单周"
                     else -> "现在是第 $currentWeek 周 · 双周"
                 },
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -966,8 +944,8 @@ private fun TermScreen(data: ScheduleData?, onBack: () -> Unit) {
             item {
                 Text(
                     text = hint,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -988,7 +966,7 @@ private fun PeriodsScreen(
     val periods = data?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
     var hint by remember { mutableStateOf("") }
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -997,11 +975,11 @@ private fun PeriodsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "作息时间", style = MaterialTheme.typography.title3)
+                Text(text = "作息时间", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = hint.ifBlank { "点一节改上下课时间" },
-                    style = MaterialTheme.typography.caption2,
-                    color = if (hint.isBlank()) JieluColors.Muted else MaterialTheme.colors.primary
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = if (hint.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -1062,7 +1040,7 @@ private fun PeriodEditScreen(
     val canDelete = periods.size > 1
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1071,11 +1049,11 @@ private fun PeriodEditScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "第 ${index + 1} 节", style = MaterialTheme.typography.title3)
+                Text(text = "第 ${index + 1} 节", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = if (valid) "$start – $end" else "下课要晚于上课",
-                    style = MaterialTheme.typography.caption2,
-                    color = if (valid) JieluColors.Muted else MaterialTheme.colors.primary
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = if (valid) JieluColors.Muted else MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -1099,12 +1077,12 @@ private fun PeriodEditScreen(
                 },
                 colors = ChipDefaults.primaryChipColors(
                     backgroundColor = if (valid) {
-                        MaterialTheme.colors.primary
+                        MaterialTheme.colorScheme.primary
                     } else {
                         JieluColors.SurfaceHigh
                     },
-                    contentColor = if (valid) MaterialTheme.colors.onPrimary else JieluColors.Muted,
-                    secondaryContentColor = if (valid) MaterialTheme.colors.onPrimary else JieluColors.Muted
+                    contentColor = if (valid) MaterialTheme.colorScheme.onPrimary else JieluColors.Muted,
+                    secondaryContentColor = if (valid) MaterialTheme.colorScheme.onPrimary else JieluColors.Muted
                 )
             )
         }
@@ -1131,9 +1109,9 @@ private fun PeriodEditScreen(
                     },
                     colors = if (armed) {
                         ChipDefaults.primaryChipColors(
-                            backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.22f),
-                            contentColor = MaterialTheme.colors.primary,
-                            secondaryContentColor = MaterialTheme.colors.primary
+                            backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            secondaryContentColor = MaterialTheme.colorScheme.primary
                         )
                     } else {
                         ChipDefaults.secondaryChipColors()
@@ -1154,7 +1132,7 @@ private fun TimeStepper(time: String, onShift: (Int) -> Unit) {
     ) {
         Text(
             text = time,
-            style = MaterialTheme.typography.title3,
+            style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             modifier = Modifier.weight(1f)
         )
@@ -1196,7 +1174,7 @@ private fun CoursesScreen(
     }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1205,10 +1183,10 @@ private fun CoursesScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "课程管理", style = MaterialTheme.typography.title3)
+                Text(text = "课程管理", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = if (data == null) "还没有课程，先加一节" else "点一天查看、增删课程",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -1217,8 +1195,8 @@ private fun CoursesScreen(
             item {
                 Text(
                     text = notice,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1239,7 +1217,7 @@ private fun CoursesScreen(
                 label = {
                     Text(
                         text = if (day.date == today) "今天 · ${weekdayCN(day.date)}" else weekdayCN(day.date),
-                        color = if (day.date == today) MaterialTheme.colors.primary else JieluColors.OnSurface
+                        color = if (day.date == today) MaterialTheme.colorScheme.primary else JieluColors.OnSurface
                     )
                 },
                 secondaryLabel = {
@@ -1272,7 +1250,7 @@ private fun CourseDayScreen(
     var armed by remember { mutableStateOf<String?>(null) }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1283,11 +1261,11 @@ private fun CourseDayScreen(
             ) {
                 Text(
                     text = "${date.monthValue}/${date.dayOfMonth} ${weekdayCN(date)}",
-                    style = MaterialTheme.typography.title3
+                    style = MaterialTheme.typography.titleSmall
                 )
                 Text(
                     text = if (courses.isEmpty()) "没有课" else "${courses.size} 节课",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -1296,8 +1274,8 @@ private fun CourseDayScreen(
             item {
                 Text(
                     text = notice,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1329,9 +1307,9 @@ private fun CourseDayScreen(
                 },
                 colors = if (isArmed) {
                     ChipDefaults.primaryChipColors(
-                        backgroundColor = MaterialTheme.colors.primary.copy(alpha = 0.22f),
-                        contentColor = MaterialTheme.colors.primary,
-                        secondaryContentColor = MaterialTheme.colors.primary
+                        backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        secondaryContentColor = MaterialTheme.colorScheme.primary
                     )
                 } else {
                     ChipDefaults.secondaryChipColors()
@@ -1342,7 +1320,7 @@ private fun CourseDayScreen(
             item {
                 Text(
                     text = "这天还没有课",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -1384,7 +1362,7 @@ private fun CourseNewScreen(
 
     when (step) {
         0 -> ScrollColumn(
-            state = rememberScalingLazyListState(),
+            state = rememberTransformingLazyColumnState(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             item {
@@ -1392,10 +1370,10 @@ private fun CourseNewScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "新增课程", style = MaterialTheme.typography.title3)
+                    Text(text = "新增课程", style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = "第 1 步 · 选星期",
-                        style = MaterialTheme.typography.caption2,
+                        style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted
                     )
                 }
@@ -1416,7 +1394,7 @@ private fun CourseNewScreen(
         }
 
         1 -> ScrollColumn(
-            state = rememberScalingLazyListState(),
+            state = rememberTransformingLazyColumnState(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
         ) {
@@ -1425,10 +1403,10 @@ private fun CourseNewScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = weekdayLabel(day), style = MaterialTheme.typography.title3)
+                    Text(text = weekdayLabel(day), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = if (presetDay == null) "第 2 步 · 选节次" else "选节次",
-                        style = MaterialTheme.typography.caption2,
+                        style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted
                     )
                 }
@@ -1450,7 +1428,7 @@ private fun CourseNewScreen(
         }
 
         else -> ScrollColumn(
-            state = rememberScalingLazyListState(),
+            state = rememberTransformingLazyColumnState(),
             verticalArrangement = Arrangement.spacedBy(5.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
         ) {
@@ -1459,11 +1437,11 @@ private fun CourseNewScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = weekdayLabel(day), style = MaterialTheme.typography.title3)
+                    Text(text = weekdayLabel(day), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = error.ifBlank { "第 ${periodIndex + 1} 节 · 起个名字" },
-                        style = MaterialTheme.typography.caption2,
-                        color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colors.primary,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -1532,9 +1510,9 @@ private fun CourseNewScreen(
                         backgroundColor = if (name.isBlank()) {
                             JieluColors.SurfaceHigh
                         } else {
-                            MaterialTheme.colors.primary
+                            MaterialTheme.colorScheme.primary
                         },
-                        contentColor = if (name.isBlank()) JieluColors.Muted else MaterialTheme.colors.onPrimary,
+                        contentColor = if (name.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.onPrimary,
                         secondaryContentColor = JieluColors.Muted
                     )
                 )
@@ -1567,13 +1545,13 @@ private fun EditField(
             .background(JieluColors.SurfaceHigh)
             .padding(horizontal = 10.dp, vertical = if (height > 38.dp) 10.dp else 9.dp),
         textStyle = TextStyle(color = JieluColors.OnSurface, fontSize = fontSize),
-        cursorBrush = SolidColor(MaterialTheme.colors.primary),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         singleLine = true,
         decorationBox = { inner ->
             if (value.isBlank()) {
                 Text(
                     text = placeholder,
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     maxLines = 1
                 )
@@ -1605,7 +1583,7 @@ private fun ToneRow(selected: String, onSelect: (String) -> Unit) {
                 if (active) {
                     Text(
                         text = "✓",
-                        style = MaterialTheme.typography.caption2,
+                        style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Background,
                         maxLines = 1
                     )
@@ -1629,14 +1607,14 @@ private fun ParityRow(selected: String, onSelect: (String) -> Unit) {
                     .weight(1f)
                     .height(34.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (active) MaterialTheme.colors.primary else JieluColors.SurfaceHigh)
+                    .background(if (active) MaterialTheme.colorScheme.primary else JieluColors.SurfaceHigh)
                     .clickable { onSelect(key) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.caption1,
-                    color = if (active) MaterialTheme.colors.onPrimary else JieluColors.Muted,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (active) MaterialTheme.colorScheme.onPrimary else JieluColors.Muted,
                     maxLines = 1
                 )
             }
@@ -1654,7 +1632,7 @@ private fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
     val scope = rememberCoroutineScope()
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1663,10 +1641,10 @@ private fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "粘贴课表", style = MaterialTheme.typography.title3)
+                Text(text = "粘贴课表", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "从手机复制 JSON 后贴进来",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -1675,8 +1653,8 @@ private fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
             item {
                 Text(
                     text = error,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1693,12 +1671,12 @@ private fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                     .background(JieluColors.SurfaceHigh)
                     .padding(10.dp),
                 textStyle = TextStyle(color = JieluColors.OnSurface, fontSize = 11.sp),
-                cursorBrush = SolidColor(MaterialTheme.colors.primary),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorationBox = { inner ->
                     if (draft.isBlank()) {
                         Text(
                             text = "在这里粘贴 {\"courses\":[…]}",
-                            style = MaterialTheme.typography.caption2,
+                            style = MaterialTheme.typography.bodyExtraSmall,
                             color = JieluColors.Muted
                         )
                     }
@@ -1791,7 +1769,7 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
     }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1800,10 +1778,10 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "从文件导入", style = MaterialTheme.typography.title3)
+                Text(text = "从文件导入", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "不经过剪贴板，整份一次读完",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -1813,8 +1791,8 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
             item {
                 Text(
                     text = error,
-                    style = MaterialTheme.typography.caption2,
-                    color = MaterialTheme.colors.primary,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1848,7 +1826,7 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         item {
             Text(
                 text = "应用文件夹里的文件",
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
@@ -1866,7 +1844,7 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
             item {
                 Text(
                     text = "这里还没有文件",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()

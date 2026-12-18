@@ -25,11 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.rememberScalingLazyListState
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -73,7 +71,7 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
     }
 
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -82,10 +80,10 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "动画实验室", style = MaterialTheme.typography.title3)
+                Text(text = "动画实验室", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "只播动画，不改课表",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -104,7 +102,7 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 } else {
                     ProgressRing(
                         progress = { ring.value },
-                        color = MaterialTheme.colors.primary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(10.dp)
@@ -177,7 +175,7 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
 @Composable
 fun DebugOverlayScreen(onBack: () -> Unit) {
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         item {
@@ -185,10 +183,10 @@ fun DebugOverlayScreen(onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "覆盖层", style = MaterialTheme.typography.title3)
+                Text(text = "覆盖层", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "这一页从右边滑进来",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
@@ -196,7 +194,7 @@ fun DebugOverlayScreen(onBack: () -> Unit) {
         item {
             Text(
                 text = "从屏幕左缘往右拖，页面会跟着手指走；\n松手过半就返回，没过半就弹回去。",
-                style = MaterialTheme.typography.caption1,
+                style = MaterialTheme.typography.bodySmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -210,7 +208,7 @@ fun DebugOverlayScreen(onBack: () -> Unit) {
 @Composable
 fun DebugScrollScreen(onBack: () -> Unit) {
     ScrollColumn(
-        state = rememberScalingLazyListState(),
+        state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 24.dp)
     ) {
@@ -219,10 +217,10 @@ fun DebugScrollScreen(onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "滚动条", style = MaterialTheme.typography.title3)
+                Text(text = "滚动条", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "滑动时才出现 · 停手 1.7 秒淡出",
-                    style = MaterialTheme.typography.caption2,
+                    style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
                 )
@@ -239,7 +237,7 @@ fun DebugScrollScreen(onBack: () -> Unit) {
             ) {
                 Text(
                     text = "第 ${index + 1} 行",
-                    style = MaterialTheme.typography.caption1,
+                    style = MaterialTheme.typography.bodySmall,
                     color = JieluColors.OnSurface,
                     modifier = Modifier.padding(horizontal = 14.dp)
                 )

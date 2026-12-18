@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,16 +44,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.Scaffold
-import androidx.wear.compose.material.TimeText
+import androidx.wear.compose.foundation.LocalScreenIsActive
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
 import com.jielu.timetable.wear.data.Course
 import com.jielu.timetable.wear.data.ScheduleStore
 import com.jielu.timetable.wear.data.SettingsStore
 import com.jielu.timetable.wear.ui.AgendaScreen
+import com.jielu.timetable.wear.ui.Chip
+import com.jielu.timetable.wear.ui.ChipDefaults
 import com.jielu.timetable.wear.ui.CalendarScreen
 import com.jielu.timetable.wear.ui.CourseDetailScreen
 import com.jielu.timetable.wear.ui.DebugBus
@@ -111,10 +112,7 @@ fun WearApp() {
     }
 
     JieluWearTheme(settings.palette) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            timeText = { TimeText() }
-        ) {
+        AppScaffold {
             Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
                     state = pagerState,
@@ -128,7 +126,7 @@ fun WearApp() {
                         },
                     // 预组合相邻页：滑动第一帧就有现成的树；key 固定，来回滑动不会
                     // 反复销毁重建整页的滚动状态。首帧先取 0，见上面的 prefetch。
-                    beyondBoundsPageCount = prefetch,
+                    beyondViewportPageCount = prefetch,
                     userScrollEnabled = !covered,
                     key = { index -> index }
                 ) { page ->
@@ -148,6 +146,11 @@ fun WearApp() {
                                 alpha = 1f - 0.45f * distance
                             }
                     ) {
+                        // 只有停稳的当前页向 AppScaffold 上报滚动状态；预取的其他页静默，
+                        // 否则 TimeText 会跟着最后组合的那一页走。
+                        CompositionLocalProvider(
+                            LocalScreenIsActive provides (!covered && pagerState.settledPage == page)
+                        ) {
                         when (page) {
                             0 -> NowScreen(
                                 data = data,
@@ -176,6 +179,7 @@ fun WearApp() {
                                 },
                                 onNotice = { settingsNotice = it }
                             )
+                        }
                         }
                     }
                 }
@@ -299,7 +303,7 @@ private fun PageDots(
                             .size(width = if (active) 12.dp else 4.dp, height = 4.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (active) MaterialTheme.colors.primary
+                                if (active) MaterialTheme.colorScheme.primary
                                 else JieluColors.Muted.copy(alpha = 0.45f)
                             )
                     )
@@ -339,13 +343,13 @@ private fun FirstRunHint(onDismiss: () -> Unit) {
         ) {
             Text(
                 text = "首次运行会有些卡顿",
-                style = MaterialTheme.typography.title2,
+                style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "这属于正常现象。放上充电座闲置一会儿，等系统完成编译后就会明显改善。",
-                style = MaterialTheme.typography.caption1,
+                style = MaterialTheme.typography.bodySmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center
             )

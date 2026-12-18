@@ -103,6 +103,15 @@ fun CalendarScreen(
                         color = scheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
+                    WavyDivider(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .width(48.dp),
+                        color = scheme.primary.copy(alpha = 0.68f),
+                        amplitude = 1.7.dp,
+                        wavelength = 9.dp,
+                        strokeWidth = 1.8.dp
+                    )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (month != YearMonth.from(today)) {
@@ -148,12 +157,13 @@ fun CalendarScreen(
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
+                                        .size(44.dp)
+                                        // MD3E 的曲奇日期戳：今天与选中日不再用正圆
+                                        .clip(OrganicShapes.cookie9)
                                         .then(
                                             when {
                                                 isSelected -> Modifier.background(scheme.primary)
-                                                isToday -> Modifier.border(1.5.dp, scheme.primary, CircleShape)
+                                                isToday -> Modifier.border(1.5.dp, scheme.primary, OrganicShapes.cookie9)
                                                 else -> Modifier
                                             }
                                         )
@@ -210,6 +220,15 @@ fun CalendarScreen(
                         color = scheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
+                    WavyDivider(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .width(42.dp),
+                        color = scheme.primary.copy(alpha = 0.60f),
+                        amplitude = 1.6.dp,
+                        wavelength = 9.dp,
+                        strokeWidth = 1.8.dp
+                    )
                 }
                 IconButton(onClick = onAdd) {
                     Icon(
@@ -217,10 +236,10 @@ fun CalendarScreen(
                         contentDescription = "添加课程",
                         tint = scheme.primary,
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
+                            .size(36.dp)
+                            .clip(OrganicShapes.blob)
                             .background(scheme.primaryContainer)
-                            .padding(6.dp)
+                            .padding(8.dp)
                     )
                 }
             }
