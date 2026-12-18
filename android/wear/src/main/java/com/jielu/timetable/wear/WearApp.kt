@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -45,7 +42,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.LocalScreenIsActive
+import androidx.wear.compose.foundation.pager.HorizontalPager
+import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.HorizontalPagerScaffold
+import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.jielu.timetable.wear.data.Course
@@ -56,7 +57,6 @@ import com.jielu.timetable.wear.ui.Chip
 import com.jielu.timetable.wear.ui.ChipDefaults
 import com.jielu.timetable.wear.ui.CalendarScreen
 import com.jielu.timetable.wear.ui.CourseDetailScreen
-import com.jielu.timetable.wear.ui.DebugBus
 import com.jielu.timetable.wear.ui.JieluColors
 import com.jielu.timetable.wear.ui.JieluWearTheme
 import com.jielu.timetable.wear.ui.NowScreen
@@ -114,6 +114,13 @@ fun WearApp() {
     JieluWearTheme(settings.palette) {
         AppScaffold {
             Box(modifier = Modifier.fillMaxSize()) {
+                // Wraive 同款：HorizontalPagerScaffold 负责底部分页指示器（M3 的 HorizontalPageIndicator），
+                // 翻页时出现、停稳后淡出；滑动手感用 Wear M3 的弹簧吸附
+                HorizontalPagerScaffold(
+                    pagerState = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    pageIndicatorAnimationSpec = PagerScaffoldDefaults.FadeOutAnimationSpec
+                ) {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
@@ -128,7 +135,9 @@ fun WearApp() {
                     // 反复销毁重建整页的滚动状态。首帧先取 0，见上面的 prefetch。
                     beyondViewportPageCount = prefetch,
                     userScrollEnabled = !covered,
-                    key = { index -> index }
+                    flingBehavior = PagerScaffoldDefaults.snapWithSpringFlingBehavior(pagerState),
+                    key = { index -> index },
+                    rotaryScrollableBehavior = null
                 ) { page ->
                     Box(
                         modifier = Modifier
@@ -183,14 +192,7 @@ fun WearApp() {
                         }
                     }
                 }
-
-                PageDots(
-                    pagerState = pagerState,
-                    visible = !covered,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 6.dp)
-                )
+                }
 
                 if (settings.hintVersion != BuildConfig.VERSION_CODE) {
                     FirstRunHint(onDismiss = { SettingsStore.markHintShown() })
@@ -237,76 +239,6 @@ fun WearApp() {
                             onBack = back
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 页点贴在表盘底边，避开顶部 TimeText。
- *
- * 平时不出现：只有翻页时亮起，停稳 1.9 秒后淡出。调试模式可以手动点亮一次。
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PageDots(
-    pagerState: PagerState,
-    visible: Boolean,
-    modifier: Modifier = Modifier
-) {
-    // 状态在这里读，翻页时只重组这一行圆点，不牵动 Pager 里的页面
-    val current = pagerState.currentPage
-    val flash by DebugBus.dotsFlash.collectAsState()
-    var revealed by remember { mutableStateOf(false) }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.isScrollInProgress }.collectLatest { scrolling ->
-            if (scrolling) {
-                revealed = true
-            } else {
-                delay(1900)
-                revealed = false
-            }
-        }
-    }
-    // 动画实验室的「闪一下页点」
-    LaunchedEffect(flash) {
-        if (flash > 0) {
-            revealed = true
-            delay(2200)
-            revealed = false
-        }
-    }
-
-    AnimatedVisibility(
-        visible = visible && revealed,
-        modifier = modifier,
-        enter = fadeIn(tween(140)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 2 },
-        exit = fadeOut(tween(320)) + slideOutVertically(tween(260)) { it / 2 }
-    ) {
-        // 小胶囊：一个半透明胶囊里装着所有页位，当前页拉长成一条小药丸
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(JieluColors.Surface.copy(alpha = 0.72f))
-                .padding(horizontal = 4.dp, vertical = 3.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(PAGE_COUNT) { index ->
-                    val active = index == current
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (active) 12.dp else 4.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (active) MaterialTheme.colorScheme.primary
-                                else JieluColors.Muted.copy(alpha = 0.45f)
-                            )
-                    )
                 }
             }
         }

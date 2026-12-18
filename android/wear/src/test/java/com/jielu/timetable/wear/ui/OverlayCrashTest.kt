@@ -1,5 +1,6 @@
 package com.jielu.timetable.wear.ui
 
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +16,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.core.app.ApplicationProvider
+import com.jielu.timetable.wear.WearApp
+import com.jielu.timetable.wear.data.ScheduleStore
+import com.jielu.timetable.wear.data.SettingsStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.foundation.LocalScreenIsActive
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
@@ -105,5 +114,21 @@ class OverlayCrashTest {
         compose.onNodeWithText("课程管理").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("新增课程").assertExists()
+    }
+
+    @Test
+    fun wear_app_renders_and_pages_with_m3_scaffold() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore.init(context)
+        SettingsStore.markHintShown()
+        ScheduleStore.init(context)
+
+        compose.setContent { WearApp() }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        compose.onRoot().assertExists()
     }
 }

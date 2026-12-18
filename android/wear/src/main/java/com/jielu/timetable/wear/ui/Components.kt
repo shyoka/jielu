@@ -134,7 +134,7 @@ private fun TransformingLazyColumnItemScope.JieluItemFrame(
  * 圆表上的标准滚动容器。
  *
  * 换成 Wear Material 3 的 [TransformingLazyColumn]：越靠近屏幕边缘的条目越小越淡，
- * 像 Wraive 那样有鱼眼纵深；滚动条仍然用 [ArcScrollIndicator]（只在滚动时出现）。
+ * 像 Wraive 那样有鱼眼纵深；滚动条用 Wear M3 的 [ScrollIndicator]（ScreenScaffold 默认）。
  */
 @Composable
 fun ScrollColumn(
@@ -145,12 +145,12 @@ fun ScrollColumn(
 ) {
     val spec = rememberTransformationSpec()
     val isRound = LocalConfiguration.current.isScreenRound
-    // ScreenScaffold 负责和 AppScaffold 协作：滚动时把顶部时间收起、把弧形滚动条对齐到表盘边缘
+    // ScreenScaffold 默认用 Wear M3 的 ScrollIndicator（和 Wraive 同一个），
+    // 同时负责和 AppScaffold 协作，滚动时收起顶部时间
     ScreenScaffold(
         scrollState = state,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding,
-        scrollIndicator = { ArcScrollIndicator(state) }
+        contentPadding = contentPadding
     ) { padding ->
         TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -161,166 +161,6 @@ fun ScrollColumn(
         ) {
             with(JieluListScope(this, spec, isRound)) { content() }
         }
-    }
-}
-
-/**
- * M3 for Wear OS 风格的弧形滚动指示器。
- *
- * 三条规则：
- * - 平时不出现，手指一动才亮，停手 1.7 秒后淡出；
- * - 指示块用「阻尼跟随」追目标位置，不直接把每一帧的像素值画出来 ——
- *   低帧率表上原来那种一跳一跳的感觉就是这么来的；
- * - 弧线沿表盘右缘、以 3 点钟方向为中心左右对称，比之前更粗一点。
- *
- * 位置和透明度都在绘制阶段读取，滚动时只重绘这一小块，不牵动整页重组。
- */
-@Composable
-fun ArcScrollIndicator(state: TransformingLazyColumnState, modifier: Modifier = Modifier) {
-    val thumbColor = MaterialTheme.colorScheme.primary
-    val follow = remember { ScrollFollow() }
-
-    // 滚动时亮，松手后再挂一会儿
-    var revealed by remember { mutableStateOf(false) }
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }.collectLatest { scrolling ->
-            if (scrolling) {
-                revealed = true
-            } else {
-                delay(1700)
-                revealed = false
-            }
-        }
-    }
-    val alpha = animateFloatAsState(
-        targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (revealed) 150 else 380),
-        label = "arc-alpha"
-    )
-
-    // 只在真的滚动时跑帧循环，松手后补完最后一段就停，不常驻空转
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }
-            .filter { it }
-            .collect {
-                var last = withFrameNanos { it }
-                while (true) {
-                    val frame = withFrameNanos { it }
-                    if (!follow.measure(state)) break
-                    if (!follow.initialised) follow.snap()
-                    val done = follow.step(frame - last)
-                    last = frame
-                    if (!state.isScrollInProgress && done) break
-                }
-            }
-    }
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val a = alpha.value
-        if (a < 0.01f) return@Canvas
-        if (state.layoutInfo.totalItemsCount <= 0) return@Canvas
-        // 一屏就能看全（前后都滚不动）时不画指示器
-        if (!state.canScrollBackward && !state.canScrollForward) return@Canvas
-
-        val radius = min(size.width, size.height) / 2f - 4.dp.toPx()
-        if (radius <= 0f) return@Canvas
-        val center = Offset(size.width / 2f, size.height / 2f)
-        // 沿表盘右缘、以 3 点钟方向为中心，左右各 19°
-        val arcStart = -19f
-        val arcSweep = 38f
-
-        val thumbSweep = arcSweep * follow.fraction
-        val thumbStart = arcStart + (arcSweep - thumbSweep) * follow.progress
-        val topLeft = Offset(center.x - radius, center.y - radius)
-        val arcSize = Size(radius * 2f, radius * 2f)
-
-        // 轨道：细、淡，只在拇指经过的地方有存在感
-        drawArc(
-            color = JieluColors.OnSurface.copy(alpha = 0.10f * a),
-            startAngle = arcStart,
-            sweepAngle = arcSweep,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-        )
-        // 拇指：一枚饱满的小胶囊，外圈压一层同色低透明度做柔和边缘
-        drawArc(
-            color = thumbColor.copy(alpha = 0.16f * a),
-            startAngle = thumbStart,
-            sweepAngle = thumbSweep,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawArc(
-            color = thumbColor.copy(alpha = 0.94f * a),
-            startAngle = thumbStart,
-            sweepAngle = thumbSweep,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-        )
-    }
-}
-
-/**
- * 滚动位置 + 阻尼跟随。
- *
- * 用可见项在视口里的比例算进度（TransformingLazyColumn 给出的是未变换前的比例），
- * 条目交接时连续，不会因为边缘缩放而抖；跟随用指数阻尼，画出来的值慢半拍。
- */
-private class ScrollFollow {
-    var progress by mutableFloatStateOf(0f)
-    var fraction by mutableFloatStateOf(0.36f)
-    private var targetProgress = 0f
-    private var targetFraction = 0.36f
-    var initialised = false
-
-    /** @return 列表里有没有可用的测量结果 */
-    fun measure(state: TransformingLazyColumnState): Boolean {
-        val info = state.layoutInfo
-        val total = info.totalItemsCount
-        val visible = info.visibleItems
-        if (total <= 1 || visible.isEmpty()) return false
-        val first = visible.minByOrNull { it.index } ?: return false
-        val top = first.scrollProgress.topOffsetFraction
-        val bottom = first.scrollProgress.bottomOffsetFraction
-        if (top.isNaN() || bottom.isNaN()) return false
-        val extent = (bottom - top).coerceAtLeast(0.0001f)
-        val within = (-top / extent).coerceIn(0f, 0.999f)
-        val span = (total - visible.size).coerceAtLeast(1)
-        val raw = ((first.index + within) / span).coerceIn(0f, 1f)
-        targetProgress = when {
-            !state.canScrollBackward -> 0f
-            !state.canScrollForward -> 1f
-            else -> raw
-        }
-        targetFraction = (visible.size.toFloat() / total).coerceIn(0.26f, 0.5f)
-        return true
-    }
-
-    fun snap() {
-        progress = targetProgress
-        fraction = targetFraction
-        initialised = true
-    }
-
-    /** @return 是否已经追上目标（可以停帧了） */
-    fun step(dtNanos: Long): Boolean {
-        // 时间常数 55ms：停下时软软地收尾，不会拖泥带水
-        val k = 1f - exp(-(dtNanos / 1_000_000_000f) / 0.055f)
-        progress += (targetProgress - progress) * k
-        fraction += (targetFraction - fraction) * k
-        val done = abs(targetProgress - progress) < 0.0008f &&
-            abs(targetFraction - fraction) < 0.0008f
-        if (done) {
-            progress = targetProgress
-            fraction = targetFraction
-        }
-        return done
     }
 }
 

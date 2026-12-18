@@ -1,5 +1,13 @@
 # 更新日志
 
+## 1.11.2（手表 / 手机）— 2026-12-18
+
+### 手表：滚动条与页指示器改成 Wraive 同款
+
+- **滚动条换成 Wear M3 默认的 `ScrollIndicator`**：`ScreenScaffold` 不再传自定义弧形指示器，直接用默认实现（Wraive 每个页面也是默认的）。删掉了自绘的 `ArcScrollIndicator` 与阻尼跟随 `ScrollFollow`。
+- **分页导航换成 M3 的 `HorizontalPagerScaffold` + `HorizontalPageIndicator`**：和 Wraive 的 ChatScreen 一样，翻页时底边浮出 M3 的页指示器，停稳后淡出；翻页吸附用 `PagerScaffoldDefaults.snapWithSpringFlingBehavior`（单页弹簧吸附），手势基于 Wear Foundation 的 `HorizontalPager`。删掉了自绘的 `PageDots` 胶囊与调试用的「闪一下页点」。
+- 新增 Robolectric 渲染测试：完整渲染 `WearApp` 并左右翻页，确保新的 Pager Scaffold 与页指示器在运行时正常。
+
 ## 1.11.1（手表 / 手机）— 2026-12-18
 
 ### 修复

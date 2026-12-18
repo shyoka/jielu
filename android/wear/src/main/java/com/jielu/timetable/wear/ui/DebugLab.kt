@@ -29,21 +29,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-
-/**
- * 调试模式的跨页面小信号。
- *
- * 页点挂在 WearApp 里、动画实验室在覆盖层深处，中间隔了好几层，
- * 为一条「闪一下」的指令把回调一路传下去不值得。这里就放一个计数器。
- */
-object DebugBus {
-    val dotsFlash = MutableStateFlow(0)
-
-    fun flashDots() {
-        dotsFlash.value += 1
-    }
-}
 
 private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
@@ -139,22 +124,9 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("滚动条与阻尼") },
+                label = { Text("滚动条") },
                 secondaryLabel = { Text("一整页假条目，随便滑") },
                 onClick = { onPush(SettingsRoute.DebugScroll) },
-                colors = ChipDefaults.secondaryChipColors()
-            )
-        }
-        item {
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("闪一下页点") },
-                secondaryLabel = { Text("退回主界面，看底部三个点") },
-                onClick = {
-                    // 页点在 Pager 那一层，先退回去再点亮，才看得见
-                    onBack()
-                    DebugBus.flashDots()
-                },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
@@ -204,7 +176,7 @@ fun DebugOverlayScreen(onBack: () -> Unit) {
     }
 }
 
-/** 一页假条目：上下滑动，看右侧弧线的阻尼与自动隐藏。 */
+/** 一页假条目：上下滑动，看 Wear M3 默认的 ScrollIndicator。 */
 @Composable
 fun DebugScrollScreen(onBack: () -> Unit) {
     ScrollColumn(
@@ -219,7 +191,7 @@ fun DebugScrollScreen(onBack: () -> Unit) {
             ) {
                 Text(text = "滚动条", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "滑动时才出现 · 停手 1.7 秒淡出",
+                    text = "Wear M3 默认 ScrollIndicator",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
