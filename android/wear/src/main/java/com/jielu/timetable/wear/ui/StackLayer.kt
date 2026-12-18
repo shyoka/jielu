@@ -164,8 +164,10 @@ fun <T : Any> StackLayer(
                     scaleX = scale
                     scaleY = scale
                     // 滑开时收成圆角、到位变直角 —— M3 容器切换的形状变化，
-                    // 也让「这是一张正在移开的卡片」一眼看得出来
-                    val radius = (1f - p) * 32.dp.toPx()
+                    // 也让「这是一张正在移开的卡片」一眼看得出来。
+                    // 进场弹簧会过冲（p > 1），圆角半径必须夹在 0 以上：
+                    // Compose 1.8 的 RoundedCornerShape 收到负半径会直接抛异常。
+                    val radius = ((1f - p) * 32.dp.toPx()).coerceAtLeast(0f)
                     shape = RoundedCornerShape(radius)
                     clip = radius > 0.5f
                 }

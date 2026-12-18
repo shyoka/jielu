@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.11.1（手表 / 手机）— 2026-12-18
+
+### 修复
+
+- **手表端所有二级页面一打开就闪退**：二级页进场用的是带过冲的弹簧动画，进度会短暂超过 1.0；StackLayer 用 `(1 - 进度) × 32dp` 算圆角，过冲时半径变成负数，Compose 1.8 的 `RoundedCornerShape` 直接抛 `IllegalArgumentException: Corner size in Px can't be negative`。现在半径夹在 0 以上（`coerceAtLeast(0f)`），过冲仍保留在位移与缩放里。
+- 新增 Robolectric 渲染测试：一个直接渲染「课程管理」页，一个模拟 Pager + 层叠页推入的完整路径，覆盖这次崩溃。
+
 ## 1.11.0（手表 / 手机）— 2026-12-18
 
 ### 手表（迁移到 Wear Material 3，参考 Wraive）
