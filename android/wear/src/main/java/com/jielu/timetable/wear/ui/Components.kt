@@ -27,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,7 +50,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -101,11 +99,15 @@ fun rememberNowState(): State<LocalDateTime> {
 
 /**
  * 旧版 ScalingLazyColumn 那种连续的鱼眼：
- * 屏幕中线上的条目最大（1.08×），越往上下两端越平缓地缩到 0.72×，同时轻轻淡出。
+ * 屏幕中线上的条目最大，越往上下两端缩得越小，同时轻轻淡出。
  *
  * M3 默认的 ResponsiveTransformationSpec 只在上下过渡区里做变换，条目偏高时
- * 几乎整屏都停在 1.0×，看不出「中间放大、上下慢慢缩小」；这里改成按条目中心到
+ * 几乎整屏都停在 1.0×，看不出「中间放大、上下缩小」；这里按条目中心到
  * 屏幕中线的距离连续计算缩放，高度变换与图层缩放用同一个函数，排布不会错位。
+ *
+ * 曲线取 d^1.1 的近线性变化：中线 1.08×、上下边缘 0.72×。之前方表因为
+ * 圆屏判断没套上变换，所以 1.08 / 0.72 这组参数其实一直没在方表上出现过；
+ * 1.12 / 0.52 在方表上又缩得太狠，边缘文字偏小，这里回调到温和的一档。
  */
 private object FisheyeSpec : TransformationSpec {
     private fun distance(progress: TransformingLazyColumnItemScrollProgress): Float {
@@ -115,9 +117,8 @@ private object FisheyeSpec : TransformationSpec {
     }
 
     private fun scaleAt(d: Float): Float {
-        // 中线附近变化慢、越往外越平缓；中心 1.08，上下边缘 0.72
-        val t = d * d * (3f - 2f * d)
-        return 1.08f - 0.36f * t
+        val eased = d.pow(1.1f)
+        return 1.08f - 0.36f * eased
     }
 
     override fun getTransformedHeight(
@@ -139,7 +140,7 @@ private object FisheyeSpec : TransformationSpec {
         translationY = -size.height * (1f - scale) / 2f
         scaleX = scale
         scaleY = scale
-        alpha = 1f - 0.28f * d
+        alpha = 1f - 0.24f * d
     }
 
     override fun TransformedContainerPainterScope.createTransformedContainerPainter(
@@ -155,18 +156,17 @@ private object FisheyeSpec : TransformationSpec {
  */
 class JieluListScope internal constructor(
     private val scope: TransformingLazyColumnScope,
-    private val spec: TransformationSpec,
-    private val isRound: Boolean
+    private val spec: TransformationSpec
 ) {
     fun item(key: Any? = null, content: @Composable () -> Unit) {
         scope.item(key = key) {
-            JieluItemFrame(spec, isRound, content)
+            JieluItemFrame(spec, content)
         }
     }
 
     fun items(count: Int, key: ((Int) -> Any)? = null, content: @Composable (Int) -> Unit) {
         scope.items(count = count, key = key) { index ->
-            JieluItemFrame(spec, isRound) { content(index) }
+            JieluItemFrame(spec) { content(index) }
         }
     }
 }
@@ -174,20 +174,17 @@ class JieluListScope internal constructor(
 @Composable
 private fun TransformingLazyColumnItemScope.JieluItemFrame(
     spec: TransformationSpec,
-    isRound: Boolean,
     content: @Composable () -> Unit
 ) {
-    val modifier = if (isRound) {
+    // 圆表和方表都套同一套鱼眼，效果不再取决于系统是否上报 round 屏幕
+    Box(
         Modifier
             .fillMaxWidth()
             .transformedHeight(this, spec)
             .graphicsLayer {
                 with(spec) { applyContainerTransformation(scrollProgress) }
             }
-    } else {
-        Modifier.fillMaxWidth()
-    }
-    Box(modifier) { content() }
+    ) { content() }
 }
 
 /**
@@ -203,7 +200,6 @@ fun ScrollColumn(
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(4.dp),
     content: JieluListScope.() -> Unit
 ) {
-    val isRound = LocalConfiguration.current.isScreenRound
     // ScreenScaffold 默认用 Wear M3 的 ScrollIndicator（和 Wraive 同一个），
     // 同时负责和 AppScaffold 协作，滚动时收起顶部时间
     ScreenScaffold(
@@ -218,7 +214,7 @@ fun ScrollColumn(
             contentPadding = padding,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            with(JieluListScope(this, FisheyeSpec, isRound)) { content() }
+            with(JieluListScope(this, FisheyeSpec)) { content() }
         }
     }
 }
@@ -236,6 +232,8 @@ object RingStyles {
         FLOW to "波浪动效",
         LIQUID to "液面"
     )
+
+    fun labelOf(key: String): String = all.firstOrNull { it.first == key }?.second ?: "圆弧"
 }
 
 /**

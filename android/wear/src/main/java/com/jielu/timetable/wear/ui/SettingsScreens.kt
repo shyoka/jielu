@@ -76,6 +76,7 @@ sealed interface SettingsRoute {
     data class CourseNew(val fromDay: LocalDate? = null) : SettingsRoute
     data object Import : SettingsRoute
     data object ImportFile : SettingsRoute
+    data object RingStyle : SettingsRoute
     data object Debug : SettingsRoute
     data object DebugOverlay : SettingsRoute
     data object DebugScroll : SettingsRoute
@@ -184,6 +185,10 @@ fun SettingsDetailScreen(
                 onNotice(it)
                 onExit()
             }
+        )
+        SettingsRoute.RingStyle -> RingStyleScreen(
+            onNotice = onNotice,
+            onBack = onExit
         )
         SettingsRoute.Debug -> DebugLabScreen(
             onPush = onPush,
@@ -298,28 +303,11 @@ private fun SettingsHome(
                 },
             )
         }
-        item { SectionLabel("进度条样式") }
-        items(RingStyles.all.size) { index ->
-            val (key, label) = RingStyles.all[index]
-            val active = settings.ringStyle == key
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(label) },
-                secondaryLabel = {
-                    Text(
-                        when (key) {
-                            RingStyles.WAVY -> "圆环本身起伏成波浪"
-                            RingStyles.FLOW -> "波浪沿圆环流动"
-                            RingStyles.LIQUID -> "圆内液面涨到当前进度"
-                            else -> "默认的平滑进度弧"
-                        }
-                    )
-                },
-                onClick = {
-                    SettingsStore.setRingStyle(key)
-                    onNotice("进度条已切换为「$label」")
-                },
-                colors = if (active) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors()
+        item {
+            NavChip(
+                title = "进度条样式",
+                detail = "当前 ${RingStyles.labelOf(settings.ringStyle)} · 实时预览",
+                onClick = { onOpen(SettingsRoute.RingStyle) }
             )
         }
 
@@ -460,6 +448,74 @@ private fun SettingsHome(
                 )
             }
         }
+    }
+}
+
+/* ---------- 进度条样式 ---------- */
+
+@Composable
+private fun RingStyleScreen(onNotice: (String) -> Unit, onBack: () -> Unit) {
+    val settings by SettingsStore.settings.collectAsState()
+
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "进度条样式", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "选一个，上面的圆环立刻换样",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        item {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+            ) {
+                ProgressRing(
+                    progress = { 0.68f },
+                    color = MaterialTheme.colorScheme.primary,
+                    stroke = 7.dp,
+                    style = settings.ringStyle,
+                    modifier = Modifier.size(84.dp)
+                )
+            }
+        }
+        items(RingStyles.all.size) { index ->
+            val (key, label) = RingStyles.all[index]
+            val active = settings.ringStyle == key
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label) },
+                secondaryLabel = {
+                    Text(
+                        when (key) {
+                            RingStyles.WAVY -> "圆环本身起伏成波浪"
+                            RingStyles.FLOW -> "波浪沿圆环流动"
+                            RingStyles.LIQUID -> "圆内液面涨到当前进度"
+                            else -> "默认的平滑进度弧"
+                        }
+                    )
+                },
+                onClick = {
+                    SettingsStore.setRingStyle(key)
+                    onNotice("进度条已切换为「$label」")
+                },
+                colors = if (active) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors()
+            )
+        }
+        item { BackChip("返回设置", onBack) }
     }
 }
 
