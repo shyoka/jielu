@@ -1,0 +1,5 @@
+# 节律 · 手表端基线配置。
+# 安装 / 更新后系统做 dexopt 时，会优先 AOT 编译这份热路径，减少首次启动的 JIT 卡顿。
+HSPLcom/jielu/timetable/wear/**->**(**)
+HSPLcom/jielu/timetable/wear/WearAppKt;->WearApp(Landroidx/compose/runtime/Composer;I)V
+HSPLcom/jielu/timetable/wear/MainActivity;->onCreate(Landroid/os/Bundle;)V

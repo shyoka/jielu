@@ -29,10 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.jielu.timetable.wear.data.Course
@@ -76,6 +78,17 @@ fun NowScreen(
         else -> if (showLoading) "loading" else "empty"
     }
 
+    // 上课中并且画着进度环时：把顶部 TimeText 收起来，时间改显示在圆环正中，
+    // 免得系统时间压到圆环顶部的弧线上。其他状态保持顶部的 TimeText 不动。
+    val showClockInRing = showRing && state is CourseState.Active
+    val clock = "%02d:%02d".format(now.hour, now.minute)
+
+    ScreenScaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(0.dp),
+        timeText = if (showClockInRing) ({}) else null,
+        scrollIndicator = null
+    ) { _ ->
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // 上课中 / 下一节 / 已结束之间切换时，新内容淡入并轻微放大，
         // 旧内容快速淡出 —— M3E 的 fade through，比硬切换自然。
@@ -94,17 +107,28 @@ fun NowScreen(
         ) { _ ->
             // 内容始终按最新的 state 渲染；targetState 只负责决定「要不要播动画」
             when (state) {
-                is CourseState.Active -> ActiveContent(state, showRing, visible)
+                is CourseState.Active -> ActiveContent(
+                    state = state,
+                    showRing = showRing,
+                    visible = visible,
+                    time = clock,
+                    showTime = showClockInRing
+                )
                 is CourseState.Upcoming -> UpcomingContent(state)
                 is CourseState.Done -> MessageContent(
                     title = "今天的课结束啦",
                     big = state.lastEnd,
                     hint = "最后一节 ${state.lastEnd} 下课"
                 )
-                CourseState.Empty, null -> if (showLoading) {
-                    LoadingBlock("正在载入课表")
-                } else {
-                    MessageContent(
+                CourseState.Empty, null -> when {
+                    showLoading -> LoadingBlock("正在载入课表")
+                    // 有课表但这一天没课，和「还没有课表」是两回事
+                    data != null -> MessageContent(
+                        title = "今日无课",
+                        big = "—",
+                        hint = "今天没有安排课程，留点时间给自己"
+                    )
+                    else -> MessageContent(
                         title = "还没有课表",
                         big = "—",
                         hint = "设置页可以自己建课，也能粘贴课表或从手机同步"
@@ -113,10 +137,17 @@ fun NowScreen(
             }
         }
     }
+    }
 }
 
 @Composable
-private fun ActiveContent(state: CourseState.Active, showRing: Boolean, visible: Boolean) {
+private fun ActiveContent(
+    state: CourseState.Active,
+    showRing: Boolean,
+    visible: Boolean,
+    time: String = "",
+    showTime: Boolean = false
+) {
     val color = JieluColors.course(state.course.tone)
     val target by rememberUpdatedState(state.progress.coerceIn(0f, 1f))
     val ring = remember { Animatable(0f) }
@@ -145,7 +176,23 @@ private fun ActiveContent(state: CourseState.Active, showRing: Boolean, visible:
             modifier = Modifier.padding(horizontal = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = "正在上课", style = MaterialTheme.typography.bodyExtraSmall, color = color)
+            if (showTime) {
+                // 时间放在圆环正中，顶部原本的 TimeText 已经收起
+                Text(
+                    text = time,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = JieluColors.OnSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "正在上课 · 还有 ${state.leftMinutes} 分钟",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = color
+                )
+            } else {
+                Text(text = "正在上课", style = MaterialTheme.typography.bodyExtraSmall, color = color)
+            }
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = state.course.name,
@@ -162,12 +209,14 @@ private fun ActiveContent(state: CourseState.Active, showRing: Boolean, visible:
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(7.dp))
-            Text(
-                text = "还有 ${state.leftMinutes} 分钟",
-                style = MaterialTheme.typography.bodyLarge,
-                color = color
-            )
+            if (!showTime) {
+                Spacer(modifier = Modifier.height(7.dp))
+                Text(
+                    text = "还有 ${state.leftMinutes} 分钟",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = color
+                )
+            }
         }
     }
 }
@@ -266,7 +315,7 @@ fun AgendaScreen(
                 Text(
                     text = when {
                         data == null && loading -> "今日"
-                        courses.isEmpty() -> "没有课"
+                        courses.isEmpty() -> if (today.isEmpty()) "今日无课" else "今日课程已结束"
                         else -> "${courses.size} 节课"
                     },
                     style = MaterialTheme.typography.titleSmall
@@ -313,7 +362,7 @@ fun AgendaScreen(
             if (courses.isEmpty()) {
                 item {
                     Text(
-                        text = if (today.isEmpty()) "今天可以慢一点" else "今天的课都上完了",
+                        text = if (today.isEmpty()) "今天没有课，留点时间给自己" else "今天的课都上完了",
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted,
                         modifier = Modifier.fillMaxWidth(),

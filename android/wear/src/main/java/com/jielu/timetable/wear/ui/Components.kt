@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,12 +38,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScrollProgress
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.Button
@@ -60,7 +66,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.TransformedContainerPainterScope
 import androidx.wear.compose.material3.lazy.transformedHeight
 import java.time.LocalDateTime
 import kotlin.math.PI
@@ -69,6 +75,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -87,6 +94,56 @@ fun rememberNowState(): State<LocalDateTime> {
         }
     }
     return state
+}
+
+/**
+ * 旧版 ScalingLazyColumn 那种连续的鱼眼：
+ * 屏幕中线上的条目最大（1.08×），越往上下两端越平缓地缩到 0.72×，同时轻轻淡出。
+ *
+ * M3 默认的 ResponsiveTransformationSpec 只在上下过渡区里做变换，条目偏高时
+ * 几乎整屏都停在 1.0×，看不出「中间放大、上下慢慢缩小」；这里改成按条目中心到
+ * 屏幕中线的距离连续计算缩放，高度变换与图层缩放用同一个函数，排布不会错位。
+ */
+private object FisheyeSpec : TransformationSpec {
+    private fun distance(progress: TransformingLazyColumnItemScrollProgress): Float {
+        if (progress.isUnspecified) return 1f
+        val center = (progress.topOffsetFraction + progress.bottomOffsetFraction) / 2f
+        return (abs(center - 0.5f) * 2f).coerceIn(0f, 1f)
+    }
+
+    private fun scaleAt(d: Float): Float {
+        // 中线附近变化慢、越往外越平缓；中心 1.08，上下边缘 0.72
+        val t = d * d * (3f - 2f * d)
+        return 1.08f - 0.36f * t
+    }
+
+    override fun getTransformedHeight(
+        measuredHeight: Int,
+        scrollProgress: TransformingLazyColumnItemScrollProgress
+    ): Int = (measuredHeight * scaleAt(distance(scrollProgress))).roundToInt().coerceAtLeast(1)
+
+    override fun GraphicsLayerScope.applyContentTransformation(
+        scrollProgress: TransformingLazyColumnItemScrollProgress
+    ) = Unit
+
+    override fun GraphicsLayerScope.applyContainerTransformation(
+        scrollProgress: TransformingLazyColumnItemScrollProgress
+    ) {
+        if (scrollProgress.isUnspecified) return
+        val d = distance(scrollProgress)
+        val scale = scaleAt(d)
+        compositingStrategy = CompositingStrategy.Offscreen
+        translationY = -size.height * (1f - scale) / 2f
+        scaleX = scale
+        scaleY = scale
+        alpha = 1f - 0.28f * d
+    }
+
+    override fun TransformedContainerPainterScope.createTransformedContainerPainter(
+        painter: Painter,
+        shape: Shape,
+        border: BorderStroke?
+    ): Painter = painter
 }
 
 /**
@@ -143,7 +200,6 @@ fun ScrollColumn(
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(4.dp),
     content: JieluListScope.() -> Unit
 ) {
-    val spec = rememberTransformationSpec()
     val isRound = LocalConfiguration.current.isScreenRound
     // ScreenScaffold 默认用 Wear M3 的 ScrollIndicator（和 Wraive 同一个），
     // 同时负责和 AppScaffold 协作，滚动时收起顶部时间
@@ -159,7 +215,7 @@ fun ScrollColumn(
             contentPadding = padding,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            with(JieluListScope(this, spec, isRound)) { content() }
+            with(JieluListScope(this, FisheyeSpec, isRound)) { content() }
         }
     }
 }
