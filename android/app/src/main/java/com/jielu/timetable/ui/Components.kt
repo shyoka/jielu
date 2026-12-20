@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -116,8 +120,24 @@ fun ExpressiveLoading(
     }
 }
 
+/** 进度条的样式（手机 / 手表共用一组 key）。 */
+object RingStyles {
+    const val ARC = "arc"
+    const val WAVY = "wavy"
+    const val FLOW = "flow"
+    const val LIQUID = "liquid"
+
+    val all = listOf(
+        ARC to "圆弧",
+        WAVY to "波浪环",
+        FLOW to "波浪动效",
+        LIQUID to "液面"
+    )
+}
+
 /**
  * 首页课程进度环：进入这一节课时从 0 长到当前进度，之后每分钟的小变化只做短补间。
+ * [style] 由设置里的「进度条样式」决定：圆弧 / 波浪环 / 波浪动效 / 液面。
  */
 @Composable
 fun WaveProgressRing(
@@ -126,7 +146,8 @@ fun WaveProgressRing(
     modifier: Modifier = Modifier,
     trackColor: Color = color.copy(alpha = 0.16f),
     strokeWidth: Dp = 12.dp,
-    restartKey: Any? = Unit
+    restartKey: Any? = Unit,
+    style: String = RingStyles.ARC
 ) {
     val animated = remember { Animatable(0f) }
     val latest = rememberUpdatedState(progress)
@@ -142,13 +163,97 @@ fun WaveProgressRing(
         }
     }
 
+    // 只有会动的样式才开无限动画；圆弧 / 静态波浪环零额外开销
+    val autoAnimated = style == RingStyles.FLOW || style == RingStyles.LIQUID
+    val phase: State<Float> = if (autoAnimated) {
+        rememberInfiniteTransition(label = "ring-wave").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+            label = "ring-phase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
     Canvas(modifier) {
         val stroke = strokeWidth.toPx()
         val radius = (size.minDimension - stroke) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
-        drawCircle(trackColor, radius = radius, center = center, style = Stroke(stroke, cap = StrokeCap.Round))
+        val value = animated.value.coerceIn(0f, 1f)
+        val turn = phase.value * 2f * PI.toFloat()
 
-        val value = animated.value
+        if (style == RingStyles.WAVY || style == RingStyles.FLOW) {
+            val amp = stroke * 0.42f
+            val waves = 12f
+            fun wavyPath(fromDeg: Float, sweepDeg: Float): Path {
+                val path = Path()
+                if (sweepDeg <= 0.5f) return path
+                val steps = maxOf(28, (sweepDeg / 3f).toInt()).coerceAtMost(160)
+                for (i in 0..steps) {
+                    val frac = i / steps.toFloat()
+                    val rad = Math.toRadians((fromDeg + sweepDeg * frac).toDouble())
+                    val wobble = sin(rad.toFloat() * waves - (if (style == RingStyles.FLOW) turn else 0f)) * amp
+                    val r = radius + wobble
+                    val x = center.x + cos(rad).toFloat() * r
+                    val y = center.y + sin(rad).toFloat() * r
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                return path
+            }
+            drawPath(
+                wavyPath(-90f, 360f),
+                trackColor,
+                style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            if (value <= 0.004f) return@Canvas
+            drawPath(
+                wavyPath(-90f, 360f * value),
+                color,
+                style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            return@Canvas
+        }
+
+        if (style == RingStyles.LIQUID) {
+            drawCircle(trackColor, radius = radius, center = center, style = Stroke(stroke * 0.55f, cap = StrokeCap.Round))
+            if (value <= 0.004f) return@Canvas
+            val inner = radius - stroke * 0.35f
+            val circle = Path().apply {
+                addOval(Rect(center.x - inner, center.y - inner, center.x + inner, center.y + inner))
+            }
+            val level = center.y + inner - 2f * inner * value
+            val amp = inner * 0.075f
+            val waveLen = inner * 1.1f
+            fun surfacePath(yOffset: Float, shift: Float): Path {
+                val path = Path()
+                val stepsN = 44
+                for (i in 0..stepsN) {
+                    val x = center.x - inner + inner * 2f * i / stepsN
+                    val y = level + yOffset +
+                        sin((x - center.x) / waveLen * 2f * PI.toFloat() + turn + shift) * amp
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.lineTo(center.x + inner, center.y + inner)
+                path.lineTo(center.x - inner, center.y + inner)
+                path.close()
+                return path
+            }
+            clipPath(circle) {
+                drawPath(surfacePath(0f, 0f), color.copy(alpha = 0.62f))
+                drawPath(surfacePath(stroke * 0.25f, 1.6f), color.copy(alpha = 0.34f))
+            }
+            drawCircle(
+                color = color.copy(alpha = 0.55f),
+                radius = radius,
+                center = center,
+                style = Stroke(width = stroke * 0.35f)
+            )
+            return@Canvas
+        }
+
+        // 圆弧：原样式 + 末端圆点
+        drawCircle(trackColor, radius = radius, center = center, style = Stroke(stroke, cap = StrokeCap.Round))
         if (value <= 0.004f) return@Canvas
         drawArc(
             color = color,

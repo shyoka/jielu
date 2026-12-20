@@ -58,7 +58,8 @@ fun NowScreen(
     data: ScheduleData?,
     loading: Boolean,
     showRing: Boolean,
-    visible: Boolean = true
+    visible: Boolean = true,
+    ringStyle: String = RingStyles.ARC
 ) {
     val now by rememberNowState()
     val date = now.toLocalDate()
@@ -112,7 +113,8 @@ fun NowScreen(
                     showRing = showRing,
                     visible = visible,
                     time = clock,
-                    showTime = showClockInRing
+                    showTime = showClockInRing,
+                    ringStyle = ringStyle
                 )
                 is CourseState.Upcoming -> UpcomingContent(state)
                 is CourseState.Done -> MessageContent(
@@ -146,7 +148,8 @@ private fun ActiveContent(
     showRing: Boolean,
     visible: Boolean,
     time: String = "",
-    showTime: Boolean = false
+    showTime: Boolean = false,
+    ringStyle: String = RingStyles.ARC
 ) {
     val color = JieluColors.course(state.course.tone)
     val target by rememberUpdatedState(state.progress.coerceIn(0f, 1f))
@@ -168,7 +171,8 @@ private fun ActiveContent(
             ProgressRing(
                 progress = { ring.value },
                 color = color,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                style = ringStyle
             )
         }
 

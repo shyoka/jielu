@@ -184,6 +184,40 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    Text("进度条样式", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    // 和深浅模式同一套连接式按钮组：圆弧 / 波浪环 / 波浪动效 / 液面
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .background(scheme.surfaceContainerHighest)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        RingStyles.all.forEach { (key, label) ->
+                            val active = prefs.ringStyle == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) scheme.secondaryContainer else Color.Transparent)
+                                    .clickable {
+                                        AppPrefs.setRingStyle(key)
+                                        onToast("进度条已切换为「$label」")
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (key == RingStyles.FLOW) "波浪动效" else label,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -238,7 +272,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingRow(Icons.Filled.Star, "下载手表版", "Wear OS 3+ · 独立安装") {
-                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.11.4")
+                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.11.5")
                     }
                 }
             }

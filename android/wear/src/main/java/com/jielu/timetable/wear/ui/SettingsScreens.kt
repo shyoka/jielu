@@ -298,6 +298,30 @@ private fun SettingsHome(
                 },
             )
         }
+        item { SectionLabel("进度条样式") }
+        items(RingStyles.all.size) { index ->
+            val (key, label) = RingStyles.all[index]
+            val active = settings.ringStyle == key
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label) },
+                secondaryLabel = {
+                    Text(
+                        when (key) {
+                            RingStyles.WAVY -> "圆环本身起伏成波浪"
+                            RingStyles.FLOW -> "波浪沿圆环流动"
+                            RingStyles.LIQUID -> "圆内液面涨到当前进度"
+                            else -> "默认的平滑进度弧"
+                        }
+                    )
+                },
+                onClick = {
+                    SettingsStore.setRingStyle(key)
+                    onNotice("进度条已切换为「$label」")
+                },
+                colors = if (active) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors()
+            )
+        }
 
         item { SectionLabel("调试") }
         item {

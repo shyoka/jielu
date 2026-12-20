@@ -32,7 +32,9 @@ data class WearSettings(
     val showRing: Boolean = true,
     val debug: Boolean = false,
     /** 上次看首次运行提示时应用的 versionCode；版本变了就再弹一次。 */
-    val hintVersion: Int = 0
+    val hintVersion: Int = 0,
+    /** 首页进度环样式：arc | wavy | flow | liquid。 */
+    val ringStyle: String = "arc"
 )
 
 object SettingsStore {
@@ -42,6 +44,7 @@ object SettingsStore {
     private const val KEY_SHOW_RING = "showRing"
     private const val KEY_DEBUG = "debug"
     private const val KEY_HINT_VERSION = "hintVersion"
+    private const val KEY_RING_STYLE = "ringStyle"
 
     private var appContext: Context? = null
 
@@ -57,7 +60,8 @@ object SettingsStore {
             hideFinished = prefs.getBoolean(KEY_HIDE_FINISHED, false),
             showRing = prefs.getBoolean(KEY_SHOW_RING, true),
             debug = prefs.getBoolean(KEY_DEBUG, false),
-            hintVersion = prefs.getInt(KEY_HINT_VERSION, 0)
+            hintVersion = prefs.getInt(KEY_HINT_VERSION, 0),
+            ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc"
         )
     }
 
@@ -79,6 +83,11 @@ object SettingsStore {
     fun setDebug(value: Boolean) {
         update { it.copy(debug = value) }
         persist { putBoolean(KEY_DEBUG, value) }
+    }
+
+    fun setRingStyle(value: String) {
+        update { it.copy(ringStyle = value) }
+        persist { putString(KEY_RING_STYLE, value) }
     }
 
     /** 这一版的提示已经看过了。 */

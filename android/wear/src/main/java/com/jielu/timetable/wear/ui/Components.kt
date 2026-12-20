@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,11 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -220,6 +223,21 @@ fun ScrollColumn(
     }
 }
 
+/** 进度环的样式，两端设置里共用同一组 key。 */
+object RingStyles {
+    const val ARC = "arc"
+    const val WAVY = "wavy"
+    const val FLOW = "flow"
+    const val LIQUID = "liquid"
+
+    val all = listOf(
+        ARC to "圆弧",
+        WAVY to "波浪环",
+        FLOW to "波浪动效",
+        LIQUID to "液面"
+    )
+}
+
 /**
  * 表盘式的进度圆环。直径取短边，任何屏幕比例下都是正圆。
  *
@@ -232,8 +250,22 @@ fun ProgressRing(
     color: Color,
     modifier: Modifier = Modifier,
     stroke: Dp = 6.dp,
-    trackColor: Color = JieluColors.SurfaceHigh
+    trackColor: Color = JieluColors.SurfaceHigh,
+    style: String = RingStyles.ARC
 ) {
+    // 只有会动的样式才开无限动画；圆弧 / 静态波浪环平时零帧开销，照顾低端表
+    val animated = style == RingStyles.FLOW || style == RingStyles.LIQUID
+    val phase: State<Float> = if (animated) {
+        rememberInfiniteTransition(label = "ring-wave").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
+            label = "ring-phase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
     Canvas(modifier = modifier) {
         val width = stroke.toPx()
         val inset = width / 2f + 3.dp.toPx()
@@ -241,7 +273,85 @@ fun ProgressRing(
         if (diameter <= 0f) return@Canvas
         val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
         val arcSize = Size(diameter, diameter)
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = diameter / 2f
+        val value = progress().coerceIn(0f, 1f)
+        val turn = phase.value * 2f * PI.toFloat()
 
+        // 圆弧 / 波浪环 / 波浪动效共用同一段弧线；差别只在是否沿半径叠加正弦波、是否流动
+        if (style == RingStyles.WAVY || style == RingStyles.FLOW) {
+            val amp = width * 0.52f
+            val waves = 13f
+            fun wavyPath(fromDeg: Float, sweepDeg: Float, progressOnly: Boolean): Path {
+                val path = Path()
+                if (sweepDeg <= 0.5f) return path
+                val steps = maxOf(20, (sweepDeg / 3f).toInt()).coerceAtMost(160)
+                for (i in 0..steps) {
+                    val frac = i / steps.toFloat()
+                    val deg = fromDeg + sweepDeg * frac
+                    val rad = Math.toRadians(deg.toDouble())
+                    // 波浪环不流动；波浪动效沿圆周跑
+                    val wobble = sin(rad.toFloat() * waves - (if (style == RingStyles.FLOW) turn else 0f)) * amp
+                    val r = radius + wobble
+                    val x = center.x + kotlin.math.cos(rad).toFloat() * r
+                    val y = center.y + kotlin.math.sin(rad).toFloat() * r
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                return path
+            }
+            drawPath(
+                wavyPath(-90f, 360f, false),
+                trackColor,
+                style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            if (value > 0.002f) {
+                drawPath(
+                    wavyPath(-90f, 360f * value, true),
+                    color,
+                    style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+            return@Canvas
+        }
+
+        if (style == RingStyles.LIQUID) {
+            // 液面：外圈淡轨道 + 圆内从底部涨到当前进度的两层波浪
+            drawCircle(
+                color = trackColor,
+                radius = radius,
+                center = center,
+                style = Stroke(width = width * 0.55f)
+            )
+            if (value <= 0.004f) return@Canvas
+            val inner = radius - width * 0.5f
+            val circle = Path().apply {
+                addOval(Rect(center.x - inner, center.y - inner, center.x + inner, center.y + inner))
+            }
+            val level = center.y + inner - 2f * inner * value
+            val amp = inner * 0.075f
+            val waveLen = inner * 1.1f
+            fun surfacePath(yOffset: Float, shift: Float): Path {
+                val path = Path()
+                val stepsN = 40
+                for (i in 0..stepsN) {
+                    val x = center.x - inner + inner * 2f * i / stepsN
+                    val y = level + yOffset +
+                        sin((x - center.x) / waveLen * 2f * PI.toFloat() + turn + shift) * amp
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.lineTo(center.x + inner, center.y + inner)
+                path.lineTo(center.x - inner, center.y + inner)
+                path.close()
+                return path
+            }
+            clipPath(circle) {
+                drawPath(surfacePath(0f, 0f), color.copy(alpha = 0.32f))
+                drawPath(surfacePath(width * 0.35f, 1.6f), color.copy(alpha = 0.18f))
+            }
+            return@Canvas
+        }
+
+        // 圆弧：原来的样式
         drawArc(
             color = trackColor,
             startAngle = -90f,
@@ -251,7 +361,6 @@ fun ProgressRing(
             size = arcSize,
             style = Stroke(width = width, cap = StrokeCap.Round)
         )
-        val value = progress().coerceIn(0f, 1f)
         if (value <= 0.002f) return@Canvas
         drawArc(
             color = color,

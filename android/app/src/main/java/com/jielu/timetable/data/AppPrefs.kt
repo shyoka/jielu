@@ -10,7 +10,9 @@ data class UiPrefs(
     val palette: String = "berry",
     val debug: Boolean = false,
     /** Android 12+ 跟随系统壁纸取色（Material You）。 */
-    val dynamicColor: Boolean = true
+    val dynamicColor: Boolean = true,
+    /** 首页进度条样式：arc | wavy | flow | liquid（见 RingStyles）。 */
+    val ringStyle: String = "arc"
 )
 
 object AppPrefs {
@@ -19,6 +21,7 @@ object AppPrefs {
     private const val KEY_PALETTE = "palette"
     private const val KEY_DEBUG = "debug"
     private const val KEY_DYNAMIC = "dynamicColor"
+    private const val KEY_RING_STYLE = "ringStyle"
 
     private var appContext: Context? = null
     private val _prefs = MutableStateFlow(UiPrefs())
@@ -32,7 +35,8 @@ object AppPrefs {
             theme = sp.getString(KEY_THEME, "auto") ?: "auto",
             palette = sp.getString(KEY_PALETTE, "berry") ?: "berry",
             debug = sp.getBoolean(KEY_DEBUG, false),
-            dynamicColor = sp.getBoolean(KEY_DYNAMIC, true)
+            dynamicColor = sp.getBoolean(KEY_DYNAMIC, true),
+            ringStyle = sp.getString(KEY_RING_STYLE, "arc") ?: "arc"
         )
     }
 
@@ -40,6 +44,7 @@ object AppPrefs {
     fun setPalette(value: String) = update { it.copy(palette = value) }
     fun setDebug(value: Boolean) = update { it.copy(debug = value) }
     fun setDynamicColor(value: Boolean) = update { it.copy(dynamicColor = value) }
+    fun setRingStyle(value: String) = update { it.copy(ringStyle = value) }
 
     private fun update(block: (UiPrefs) -> UiPrefs) {
         val next = block(_prefs.value)
@@ -49,6 +54,7 @@ object AppPrefs {
             ?.putString(KEY_PALETTE, next.palette)
             ?.putBoolean(KEY_DEBUG, next.debug)
             ?.putBoolean(KEY_DYNAMIC, next.dynamicColor)
+            ?.putString(KEY_RING_STYLE, next.ringStyle)
             ?.apply()
     }
 }

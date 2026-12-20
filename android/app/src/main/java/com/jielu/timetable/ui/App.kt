@@ -119,7 +119,8 @@ fun JieluApp() {
                         date = selected,
                         onPickDate = { selected = it },
                         onOpenCourse = { course, _ -> sheet = SheetHost.CourseDetail(course, selected) },
-                        onAdd = { sheet = SheetHost.CourseEdit(null, selected) }
+                        onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
+                        ringStyle = prefs.ringStyle
                     )
                     1 -> CalendarScreen(
                         data = data,
@@ -201,7 +202,8 @@ fun TodayScreen(
     date: LocalDate,
     onPickDate: (LocalDate) -> Unit,
     onOpenCourse: (Course, LocalDate) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    ringStyle: String = RingStyles.ARC
 ) {
     val now by produceState(LocalDateTime.now()) {
         while (true) {
@@ -229,7 +231,7 @@ fun TodayScreen(
             weekStrip(data, monday, date, today, onPickDate)
         }
         item {
-            heroCard(data, state)
+            heroCard(data, state, ringStyle)
         }
         item {
             Row(
@@ -384,7 +386,7 @@ private fun weekStrip(
 }
 
 @Composable
-private fun heroCard(data: ScheduleData?, state: CourseState?) {
+private fun heroCard(data: ScheduleData?, state: CourseState?, ringStyle: String = RingStyles.ARC) {
     val scheme = MaterialTheme.colorScheme
     val tinted = state is CourseState.Active || state is CourseState.Upcoming
     Card(
@@ -430,7 +432,8 @@ private fun heroCard(data: ScheduleData?, state: CourseState?) {
                             color = tone,
                             modifier = Modifier.size(96.dp),
                             strokeWidth = 9.dp,
-                            restartKey = state.course.id
+                            restartKey = state.course.id,
+                            style = ringStyle
                         )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(

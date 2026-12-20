@@ -151,10 +151,13 @@ fun WearApp() {
                                 val offset = pagerState.currentPage - page +
                                     pagerState.currentPageOffsetFraction
                                 val distance = abs(offset).coerceIn(0f, 1f)
-                                val scale = 1f - 0.14f * distance
+                                // 翻页时的鱼眼：居中的页保持原大，往两侧平滑收小、淡出，
+                                // 用 smoothstep 让离开中心的一瞬间变化更缓
+                                val eased = distance * distance * (3f - 2f * distance)
+                                val scale = 1f - 0.20f * eased
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 1f - 0.45f * distance
+                                alpha = 1f - 0.55f * eased
                             }
                     ) {
                         // 只有停稳的当前页向 AppScaffold 上报滚动状态；预取的其他页静默，
@@ -168,7 +171,8 @@ fun WearApp() {
                                 loading = loading,
                                 showRing = settings.showRing,
                                 // 停稳在当前页才播“进入”动画；滑走再回来会重新来一遍
-                                visible = pagerState.settledPage == 0
+                                visible = pagerState.settledPage == 0,
+                                ringStyle = settings.ringStyle
                             )
                             1 -> AgendaScreen(
                                 data = data,
