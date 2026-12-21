@@ -245,6 +245,9 @@ fun TodayScreen(
     val state = remember(data, date, minutes) { data?.stateAt(date, minutes) }
     val monday = remember(date) { date.minusDays((date.dayOfWeek.value - 1).toLong()) }
 
+    // 跨过零点后也自动清掉刚过期的调休 / 请假
+    LaunchedEffect(today) { ScheduleStore.pruneExpiredAdjustments() }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
