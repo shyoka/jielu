@@ -180,7 +180,7 @@ keyPassword=******
 - **底部导航**：自绘胶囊容器 + `Animatable<Float>` 指示位置；`pointerInput` 监听横向拖动，拖动时实时换算到 0–2 的页码并立刻切页，松手用弹簧吸附；点击不显示方形水波纹、不触发触觉反馈。
 - **M3E 形状与波浪**：`OrganicShape` 在极坐标下按 `1 - depth + depth·cos(nθ)` 生成轮廓，用作日期戳、周条与色块；`WavyDivider` 用 `Canvas` 画正弦线，压在标题、主卡与分组下面。
 - **M3E 加载动画**：`Canvas` 画超椭圆路径，指数在 2（圆）与 5.2（圆角方形）之间来回变化并叠加旋转。
-- **手表端**：Wear Material 3 1.5；`AppScaffold` + `ScreenScaffold` 管理 `TimeText`、`ScrollIndicator`；`TransformingLazyColumn` + `rememberTransformationSpec()` 做鱼眼缩放；`JieluListScope` 保留原 `item {}` / `items()` 的写法并在内部套变换；`HorizontalPagerScaffold` + Wear Foundation `HorizontalPager` 负责翻页。
+- **手表端**：Wear Material 3 1.5；`AppScaffold` + `ScreenScaffold` 管理 `TimeText`、`ScrollIndicator`；`TransformingLazyColumn` + 自绘 `FisheyeSpec` 做鱼眼缩放（可在设置里开关）；`JieluListScope` 保留原 `item {}` / `items()` 的写法并在内部套变换；`HorizontalPagerScaffold` + Wear Foundation `HorizontalPager` 负责翻页。
 - **手表数据层**：手机用 `Wearable.getDataClient().putDataItem()` 发 `/jielu/data`，手表由 `WearableListenerService` 接收；基线 + `LocalOverrides` 对象级合并，避免每次重新解析 JSON。
 - **新手引导**：手表用 `SettingsStore.hintVersion`、手机用 `AppPrefs.onboardingVersion` 记录上次走完引导时的 `VERSION_CODE`，版本变了再出现一次；调试中心可以重置。
 
