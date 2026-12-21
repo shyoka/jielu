@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/avatar.jpg" alt="节律" width="96" style="border-radius:50%" />
+<img src="docs/icon.png" alt="节律" width="96" />
 
 # 节律 · Jielu
 
