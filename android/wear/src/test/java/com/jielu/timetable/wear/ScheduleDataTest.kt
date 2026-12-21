@@ -1,5 +1,6 @@
 package com.jielu.timetable.wear
 
+import com.jielu.timetable.wear.data.Adjustment
 import com.jielu.timetable.wear.data.CourseState
 import com.jielu.timetable.wear.data.ScheduleData
 import com.jielu.timetable.wear.data.stateAt
@@ -162,5 +163,23 @@ class ScheduleDataTest {
         """.trimIndent()
         val data = ScheduleData.parse(raw)!!
         assertEquals(0, data.adjustments.size)
+    }
+
+    @Test
+    fun `expired adjustments are pruned automatically`() {
+        val today = LocalDate.parse("2026-12-21")
+        val raw = """
+            {"term":{"start":"2026-11-30","weeks":18},
+             "courses":[{"id":"a","name":"高数","day":1,"start":"08:00","end":"09:40"}],
+             "adjustments":[
+                {"id":"a1","kind":"off","from":"2026-12-20"},
+                {"id":"a2","kind":"off","from":"2026-12-21"},
+                {"id":"a3","kind":"swap","from":"2026-12-21","to":"2026-12-23"},
+                {"id":"a4","kind":"swap","from":"2026-12-15","to":"2026-12-16"}
+             ]}
+        """.trimIndent()
+        val cleaned = ScheduleData.parse(raw)!!.withoutExpiredAdjustments(today)
+        assertEquals(listOf("a2", "a3"), cleaned.adjustments.map { it.id })
+        assertTrue(Adjustment("a1", "off", "2026-12-20", "", "").isExpired(today))
     }
 }

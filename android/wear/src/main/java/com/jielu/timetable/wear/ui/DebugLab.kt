@@ -133,8 +133,8 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("重置首次提示") },
-                secondaryLabel = { Text("回主界面会再弹一次") },
+                label = { Text("重看新手引导") },
+                secondaryLabel = { Text("立刻再走一遍：鱼眼 → 进度条样式") },
                 onClick = { com.jielu.timetable.wear.data.SettingsStore.resetHint() },
                 colors = ChipDefaults.secondaryChipColors()
             )

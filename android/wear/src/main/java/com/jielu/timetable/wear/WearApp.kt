@@ -59,6 +59,8 @@ import com.jielu.timetable.wear.ui.CalendarScreen
 import com.jielu.timetable.wear.ui.CourseDetailScreen
 import com.jielu.timetable.wear.ui.JieluColors
 import com.jielu.timetable.wear.ui.JieluWearTheme
+import com.jielu.timetable.wear.ui.LocalFisheye
+import com.jielu.timetable.wear.ui.WearOnboarding
 import com.jielu.timetable.wear.ui.NowScreen
 import com.jielu.timetable.wear.ui.SettingsDetailScreen
 import com.jielu.timetable.wear.ui.SettingsRoute
@@ -84,9 +86,28 @@ private sealed interface OverlayScreen {
     data class Lesson(val course: Course) : OverlayScreen
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WearApp() {
+    val settings by SettingsStore.settings.collectAsState()
+    JieluWearTheme(settings.palette) {
+        // 列表鱼眼是否生效由设置统一提供：方屏默认关、圆屏默认开，可在设置 / 引导里改
+        CompositionLocalProvider(LocalFisheye provides settings.fisheye) {
+            if (settings.hintVersion != BuildConfig.VERSION_CODE) {
+                // 初次启动或更新后：先走三步引导（欢迎 → 鱼眼 → 进度条样式），
+                // 选完才进主界面；之后只有在调试中心重置才会再出现
+                AppScaffold {
+                    WearOnboarding(onFinish = { SettingsStore.markHintShown() })
+                }
+            } else {
+                WearMain()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WearMain() {
     val data by ScheduleStore.data.collectAsState()
     val loading by ScheduleStore.loading.collectAsState()
     val settings by SettingsStore.settings.collectAsState()
@@ -200,10 +221,6 @@ fun WearApp() {
                 }
                 }
 
-                if (settings.hintVersion != BuildConfig.VERSION_CODE) {
-                    FirstRunHint(onDismiss = { SettingsStore.markHintShown() })
-                }
-
                 // 盖在 Pager 之上、TimeText 之下（同在 Scaffold 内容里，TimeText 后画）
                 StackLayer(
                     stack = overlay,
@@ -247,57 +264,6 @@ fun WearApp() {
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * 首次启动提示，只弹一次。
- *
- * 冷启动时系统还在给应用做编译优化，低端表会卡上一阵，很容易被当成「这应用有问题」。
- * 这里把原因和办法说清楚：放上充电座闲置一会儿，等系统编译完就顺畅了。
- */
-@Composable
-private fun FirstRunHint(onDismiss: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            // 半透明遮罩，同时吃掉所有触摸 —— 弹窗没关之前，底下的页面不能滑也不能点
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent().changes.forEach { it.consume() }
-                    }
-                }
-            }
-            .background(Color.Black.copy(alpha = 0.82f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "首次运行会有些卡顿",
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "这属于正常现象。放上充电座闲置一会儿，等系统完成编译后就会明显改善。",
-                style = MaterialTheme.typography.bodySmall,
-                color = JieluColors.Muted,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Chip(
-                modifier = Modifier.fillMaxWidth(0.72f),
-                label = { Text("知道了") },
-                onClick = onDismiss,
-                colors = ChipDefaults.primaryChipColors()
-            )
         }
     }
 }

@@ -218,6 +218,26 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("不显示已上完的课程", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "今日列表里收起已经下课的课",
+                                fontSize = 12.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.hideFinished,
+                            onCheckedChange = {
+                                AppPrefs.setHideFinished(it)
+                                onToast(if (it) "已收起上完的课程" else "已显示全部课程")
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -308,6 +328,9 @@ fun SettingsScreen(
                         SettingRow(Icons.Filled.Notifications, "提示条", "底部浮现 · 2.2 秒自动消失") {
                             onToast("一条会自己消失的提示")
                         }
+                        SettingRow(Icons.Filled.Refresh, "新手引导", "重新选颜色、进度条样式与显示项", onClick = {
+                            AppPrefs.resetOnboarding()
+                        })
                     }
                 }
             }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,7 +157,7 @@ private object FisheyeSpec : TransformationSpec {
  */
 class JieluListScope internal constructor(
     private val scope: TransformingLazyColumnScope,
-    private val spec: TransformationSpec
+    private val spec: TransformationSpec?
 ) {
     fun item(key: Any? = null, content: @Composable () -> Unit) {
         scope.item(key = key) {
@@ -173,19 +174,25 @@ class JieluListScope internal constructor(
 
 @Composable
 private fun TransformingLazyColumnItemScope.JieluItemFrame(
-    spec: TransformationSpec,
+    spec: TransformationSpec?,
     content: @Composable () -> Unit
 ) {
-    // 圆表和方表都套同一套鱼眼，效果不再取决于系统是否上报 round 屏幕
-    Box(
+    // 关掉鱼眼时退回普通列表：只占满宽度，不做高度变换也不缩放
+    val modifier = if (spec == null) {
+        Modifier.fillMaxWidth()
+    } else {
         Modifier
             .fillMaxWidth()
             .transformedHeight(this, spec)
             .graphicsLayer {
                 with(spec) { applyContainerTransformation(scrollProgress) }
             }
-    ) { content() }
+    }
+    Box(modifier) { content() }
 }
+
+/** 列表是否启用鱼眼：WearApp 按设置提供；预览 / 测试里默认开启。 */
+val LocalFisheye = staticCompositionLocalOf { true }
 
 /**
  * 圆表上的标准滚动容器。
@@ -207,6 +214,7 @@ fun ScrollColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding
     ) { padding ->
+        val fisheye = LocalFisheye.current
         TransformingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = state,
@@ -214,7 +222,7 @@ fun ScrollColumn(
             contentPadding = padding,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            with(JieluListScope(this, FisheyeSpec)) { content() }
+            with(JieluListScope(this, if (fisheye) FisheyeSpec else null)) { content() }
         }
     }
 }

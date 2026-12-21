@@ -45,6 +45,7 @@ fun <T : Any> StackLayer(
     progress: Animatable<Float, AnimationVector1D>,
     onPop: () -> Unit,
     onClear: () -> Unit,
+    canPop: Boolean = true,
     content: @Composable (value: T, back: () -> Unit, exit: () -> Unit) -> Unit
 ) {
     val top = stack.lastOrNull() ?: return
@@ -72,7 +73,7 @@ fun <T : Any> StackLayer(
     // 页面里的返回按钮、硬件返回键、右滑手势最终都走这里，
     // 退出也带一段动画，而不是「啪」地消失。
     val requestBack: () -> Unit = {
-        if (!leaving) {
+        if (canPop && !leaving) {
             leaving = true
             scope.launch {
                 // 动画有可能被别的 snapTo 取消，finally 兜住，否则 leaving 卡在 true
@@ -103,13 +104,15 @@ fun <T : Any> StackLayer(
         }
     }
 
-    BackHandler(enabled = true) { requestBack() }
+    BackHandler(enabled = canPop) { requestBack() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             // 手势挂在不会位移的外层，拖动时坐标才稳定
-            .pointerInput(stack.size) {
+            .pointerInput(stack.size, canPop) {
+                // 最底层的引导页不允许右滑退出，必须走完流程
+                if (!canPop) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         if (progress.value < 0.62f) {

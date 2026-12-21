@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jielu.timetable.BuildConfig
 import com.jielu.timetable.data.AppPrefs
 import com.jielu.timetable.data.Course
 import com.jielu.timetable.data.CourseState
@@ -106,11 +107,26 @@ fun JieluApp() {
             pageDemo = false
         }
     }
+    // 每次打开 / 换日时清掉已经过期的调休、请假
+    LaunchedEffect(Unit) { ScheduleStore.pruneExpiredAdjustments() }
 
     JieluTheme(Palettes.byKey(prefs.palette), dark, prefs.dynamicColor) {
         // Surface 会把 LocalContentColor 设成 onBackground；缺了它，深色模式下
         // 没显式写颜色的文字会退回默认的黑色，直接看不见
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        if (prefs.onboardingVersion != BuildConfig.VERSION_CODE) {
+            // 初次启动或版本更新后先走一遍引导：颜色 → 进度条样式 → 隐藏上完的课
+            PhoneOnboarding(
+                prefs = prefs,
+                onDone = {
+                    // 走完引导统一回到课表首页；调试中心重看引导后也不会停在设置页
+                    page = 0
+                    selected = LocalDate.now()
+                    sheet = null
+                    AppPrefs.markOnboardingDone()
+                }
+            )
+        } else {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().systemBarsPadding()) {
                 when (page) {
@@ -120,7 +136,8 @@ fun JieluApp() {
                         onPickDate = { selected = it },
                         onOpenCourse = { course, _ -> sheet = SheetHost.CourseDetail(course, selected) },
                         onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
-                        ringStyle = prefs.ringStyle
+                        ringStyle = prefs.ringStyle,
+                        hideFinished = prefs.hideFinished
                     )
                     1 -> CalendarScreen(
                         data = data,
@@ -181,16 +198,17 @@ fun JieluApp() {
                     }
                 }
             }
-        }
-        }
 
-        SheetLayer(
-            sheet = sheet,
-            onDismiss = { sheet = null },
-            onReplace = { sheet = it },
-            onToast = { toast = it },
-            onDebugLoading = { loadingDemo = true }
-        )
+            SheetLayer(
+                sheet = sheet,
+                onDismiss = { sheet = null },
+                onReplace = { sheet = it },
+                onToast = { toast = it },
+                onDebugLoading = { loadingDemo = true }
+            )
+        }
+        }
+        }
     }
 }
 
@@ -203,7 +221,8 @@ fun TodayScreen(
     onPickDate: (LocalDate) -> Unit,
     onOpenCourse: (Course, LocalDate) -> Unit,
     onAdd: () -> Unit,
-    ringStyle: String = RingStyles.ARC
+    ringStyle: String = RingStyles.ARC,
+    hideFinished: Boolean = false
 ) {
     val now by produceState(LocalDateTime.now()) {
         while (true) {
@@ -213,7 +232,16 @@ fun TodayScreen(
     }
     val today = now.toLocalDate()
     val minutes = now.hour * 60 + now.minute
-    val courses = remember(data, date) { data?.coursesOn(date).orEmpty() }
+    val allCourses = remember(data, date) { data?.coursesOn(date).orEmpty() }
+    // 「不显示已上完的课程」只作用于今天：已经到下课时间的课从列表收起，标题与空态跟着变
+    val courses = remember(allCourses, date, today, minutes, hideFinished) {
+        if (hideFinished && date == today) {
+            allCourses.filterNot { minutes >= ScheduleData.minutesOf(it.end) }
+        } else {
+            allCourses
+        }
+    }
+    val allDone = allCourses.isNotEmpty() && courses.isEmpty()
     val state = remember(data, date, minutes) { data?.stateAt(date, minutes) }
     val monday = remember(date) { date.minusDays((date.dayOfWeek.value - 1).toLong()) }
 
@@ -240,7 +268,11 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (courses.isEmpty()) "课程" else "今日 ${courses.size} 节",
+                    text = when {
+                        allCourses.isEmpty() -> "课程"
+                        allDone -> "今日课程已结束"
+                        else -> "今日 ${courses.size} 节"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -261,7 +293,11 @@ fun TodayScreen(
         if (courses.isEmpty()) {
             item {
                 Text(
-                    text = if (date == today) "今天没有课，可以安排一下自己的时间。" else "这一天没有课。",
+                    text = when {
+                        allDone -> "今天的课都上完了，剩下的时间留给自己。"
+                        date == today -> "今天没有课，可以安排一下自己的时间。"
+                        else -> "这一天没有课。"
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(vertical = 8.dp)

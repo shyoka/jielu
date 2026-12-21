@@ -27,7 +27,10 @@ object ScheduleStore {
         val raw = prefs()?.getString(KEY_JSON, null)
         val parsed = raw?.let { ScheduleData.parse(it) }
         if (parsed != null) {
-            _data.value = parsed
+            // 过期的调休 / 请假在打开时顺手删掉，列表与计数都只留还有效的
+            val cleaned = parsed.withoutExpiredAdjustments()
+            _data.value = cleaned
+            if (cleaned !== parsed) persist(cleaned)
             return
         }
         val sample = runCatching {
@@ -90,7 +93,7 @@ object ScheduleStore {
             to = if (kind == "swap" && to != null) to.toString() else "",
             note = note.trim()
         )
-        d.copy(adjustments = d.adjustments + item)
+        d.copy(adjustments = d.adjustments.filterNot { it.isExpired() } + item)
     }
 
     fun removeAdjustment(id: String) = update { d ->
@@ -99,10 +102,20 @@ object ScheduleStore {
 
     /* ---------- 导入 / 导出 ---------- */
 
-    fun exportJson(): String = _data.value?.let { toJson(it) } ?: ""
+    fun exportJson(): String = _data.value?.withoutExpiredAdjustments()?.let { toJson(it) } ?: ""
+
+    /** 手动触发一次清理（界面换日、重新回到前台时调用）。 */
+    fun pruneExpiredAdjustments() {
+        val current = _data.value ?: return
+        val cleaned = current.withoutExpiredAdjustments()
+        if (cleaned !== current) {
+            _data.value = cleaned
+            persist(cleaned)
+        }
+    }
 
     fun importJson(raw: String): Int {
-        val parsed = ScheduleData.parse(raw) ?: return -1
+        val parsed = ScheduleData.parse(raw)?.withoutExpiredAdjustments() ?: return -1
         _data.value = parsed
         persist(parsed)
         return parsed.courses.size

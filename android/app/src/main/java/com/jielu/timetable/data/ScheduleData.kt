@@ -42,6 +42,16 @@ data class Adjustment(
 ) {
     val fromDate: LocalDate? get() = runCatching { LocalDate.parse(from) }.getOrNull()
     val toDate: LocalDate? get() = runCatching { LocalDate.parse(to) }.getOrNull()
+
+    /**
+     * 调休 / 请假过了最后涉及的那一天就失效，当天仍然有效。
+     * 日期解析不出来的脏数据也按过期处理，顺手清掉。
+     */
+    fun isExpired(today: LocalDate = LocalDate.now()): Boolean {
+        val start = fromDate ?: return true
+        val end = toDate?.takeIf { it.isAfter(start) } ?: start
+        return end.isBefore(today)
+    }
 }
 
 /** 某一天命中的调整。counterpart 是「另一端」的日期。 */
@@ -103,6 +113,14 @@ data class ScheduleData(
         }
         return null
     }
+
+    /** 去掉已经过期的调休 / 请假；没有过期项时原样返回，避免无谓拷贝。 */
+    fun withoutExpiredAdjustments(today: LocalDate = LocalDate.now()): ScheduleData =
+        if (adjustments.none { it.isExpired(today) }) {
+            this
+        } else {
+            copy(adjustments = adjustments.filterNot { it.isExpired(today) })
+        }
 
     fun coursesOn(date: LocalDate): List<Course> {
         val adjustment = adjustmentOn(date)

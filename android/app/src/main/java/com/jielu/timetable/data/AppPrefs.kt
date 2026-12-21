@@ -12,7 +12,11 @@ data class UiPrefs(
     /** Android 12+ 跟随系统壁纸取色（Material You）。 */
     val dynamicColor: Boolean = true,
     /** 首页进度条样式：arc | wavy | flow | liquid（见 RingStyles）。 */
-    val ringStyle: String = "arc"
+    val ringStyle: String = "arc",
+    /** 今日列表里不显示已经上完的课。 */
+    val hideFinished: Boolean = false,
+    /** 上次走完新手引导的 versionCode；版本变了或重置后会再出现一次。 */
+    val onboardingVersion: Int = 0
 )
 
 object AppPrefs {
@@ -22,6 +26,8 @@ object AppPrefs {
     private const val KEY_DEBUG = "debug"
     private const val KEY_DYNAMIC = "dynamicColor"
     private const val KEY_RING_STYLE = "ringStyle"
+    private const val KEY_HIDE_FINISHED = "hideFinished"
+    private const val KEY_ONBOARDING_VERSION = "onboardingVersion"
 
     private var appContext: Context? = null
     private val _prefs = MutableStateFlow(UiPrefs())
@@ -36,7 +42,9 @@ object AppPrefs {
             palette = sp.getString(KEY_PALETTE, "berry") ?: "berry",
             debug = sp.getBoolean(KEY_DEBUG, false),
             dynamicColor = sp.getBoolean(KEY_DYNAMIC, true),
-            ringStyle = sp.getString(KEY_RING_STYLE, "arc") ?: "arc"
+            ringStyle = sp.getString(KEY_RING_STYLE, "arc") ?: "arc",
+            hideFinished = sp.getBoolean(KEY_HIDE_FINISHED, false),
+            onboardingVersion = sp.getInt(KEY_ONBOARDING_VERSION, 0)
         )
     }
 
@@ -45,6 +53,15 @@ object AppPrefs {
     fun setDebug(value: Boolean) = update { it.copy(debug = value) }
     fun setDynamicColor(value: Boolean) = update { it.copy(dynamicColor = value) }
     fun setRingStyle(value: String) = update { it.copy(ringStyle = value) }
+    fun setHideFinished(value: Boolean) = update { it.copy(hideFinished = value) }
+
+    /** 这一版的新手引导已经走完了。 */
+    fun markOnboardingDone() = update {
+        it.copy(onboardingVersion = com.jielu.timetable.BuildConfig.VERSION_CODE)
+    }
+
+    /** 调试中心用：下次进入界面重新走一遍引导。 */
+    fun resetOnboarding() = update { it.copy(onboardingVersion = 0) }
 
     private fun update(block: (UiPrefs) -> UiPrefs) {
         val next = block(_prefs.value)
@@ -55,6 +72,8 @@ object AppPrefs {
             ?.putBoolean(KEY_DEBUG, next.debug)
             ?.putBoolean(KEY_DYNAMIC, next.dynamicColor)
             ?.putString(KEY_RING_STYLE, next.ringStyle)
+            ?.putBoolean(KEY_HIDE_FINISHED, next.hideFinished)
+            ?.putInt(KEY_ONBOARDING_VERSION, next.onboardingVersion)
             ?.apply()
     }
 }

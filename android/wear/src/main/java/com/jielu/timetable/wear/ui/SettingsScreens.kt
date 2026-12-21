@@ -295,6 +295,17 @@ private fun SettingsHome(
         item {
             ToggleChip(
                 modifier = Modifier.fillMaxWidth(),
+                checked = settings.fisheye,
+                onCheckedChange = { SettingsStore.setFisheye(it) },
+                label = { Text("列表鱼眼") },
+                secondaryLabel = {
+                    Text(if (settings.fisheye) "中间条目放大，上下渐小" else "关闭后所有条目一样大")
+                },
+            )
+        }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
                 checked = settings.showRing,
                 onCheckedChange = { SettingsStore.setShowRing(it) },
                 label = { Text("表盘进度环") },
@@ -498,16 +509,7 @@ private fun RingStyleScreen(onNotice: (String) -> Unit, onBack: () -> Unit) {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(label) },
-                secondaryLabel = {
-                    Text(
-                        when (key) {
-                            RingStyles.WAVY -> "圆环本身起伏成波浪"
-                            RingStyles.FLOW -> "波浪沿圆环流动"
-                            RingStyles.LIQUID -> "圆内液面涨到当前进度"
-                            else -> "默认的平滑进度弧"
-                        }
-                    )
-                },
+                secondaryLabel = { Text(ringStyleHint(key)) },
                 onClick = {
                     SettingsStore.setRingStyle(key)
                     onNotice("进度条已切换为「$label」")

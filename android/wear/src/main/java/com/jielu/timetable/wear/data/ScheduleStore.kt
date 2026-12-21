@@ -85,8 +85,14 @@ object ScheduleStore {
         val ctx = appContext ?: return
         synchronized(ioLock) {
             val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            overrides = LocalOverrides.parse(prefs.getString(KEY_OVERLAY, null))
-            base = prefs.getString(KEY_JSON, null)?.let { ScheduleData.parse(it) }
+            val today = LocalDate.now()
+            val parsedOverrides = LocalOverrides.parse(prefs.getString(KEY_OVERLAY, null))
+            overrides = parsedOverrides.pruned(today)
+            // 过期的本地调休 / 请假直接从覆盖层删掉，别让它们一直占着列表
+            if (overrides != parsedOverrides) persistOverrides()
+            base = prefs.getString(KEY_JSON, null)
+                ?.let { ScheduleData.parse(it) }
+                ?.withoutExpiredAdjustments(today)
             _syncedAt.value = prefs.getLong(KEY_SYNCED_AT, 0L)
             _source.value = prefs.getString(KEY_SOURCE, "") ?: ""
             publish()
@@ -139,7 +145,7 @@ object ScheduleStore {
 
     private fun applyBaseline(ctx: Context, raw: String, parsed: ScheduleData, source: String) {
         synchronized(ioLock) {
-            base = parsed
+            base = parsed.withoutExpiredAdjustments()
             persistBaseline(ctx, raw, source)
             publish()
             _loading.value = false
@@ -328,10 +334,19 @@ object ScheduleStore {
     }
 
     private fun updateOverrides(block: (LocalOverrides) -> LocalOverrides) {
-        overrides = block(overrides)
+        // 顺手把已经过期的调休 / 请假从本机覆盖层清掉，改一次课表就清一次
+        overrides = block(overrides).pruned(LocalDate.now())
         persistOverrides()
         publish()
     }
+
+    /** 覆盖层里的调休只留还没过期的（日期解析失败的也一并清掉）。 */
+    private fun LocalOverrides.pruned(today: LocalDate): LocalOverrides =
+        if (adjustments.none { it.isExpired(today) }) {
+            this
+        } else {
+            copy(adjustments = adjustments.filterNot { it.isExpired(today) })
+        }
 
     private fun persistOverrides() {
         val ctx = appContext ?: return
@@ -342,7 +357,9 @@ object ScheduleStore {
 
     /** 合成一次并推给界面。对象级合并只是几次列表拷贝，主线程也够快。 */
     private fun publish() {
-        _data.value = LocalOverrides.merge(base, overrides)
+        val today = LocalDate.now()
+        // 手机推来的基线里也可能带着已经过期的调休，这里统一挡在界面之外
+        _data.value = LocalOverrides.merge(base, overrides)?.withoutExpiredAdjustments(today)
         _localEdited.value = !overrides.isEmpty
     }
 

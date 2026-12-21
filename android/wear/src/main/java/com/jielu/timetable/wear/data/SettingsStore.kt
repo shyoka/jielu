@@ -31,7 +31,9 @@ data class WearSettings(
     val hideFinished: Boolean = false,
     val showRing: Boolean = true,
     val debug: Boolean = false,
-    /** 上次看首次运行提示时应用的 versionCode；版本变了就再弹一次。 */
+    /** 列表鱼眼：方屏默认关闭、圆屏默认开启，可在设置里改。 */
+    val fisheye: Boolean = true,
+    /** 上次走完新手引导时应用的 versionCode；版本变了就再走一次。 */
     val hintVersion: Int = 0,
     /** 首页进度环样式：arc | wavy | flow | liquid。 */
     val ringStyle: String = "arc"
@@ -43,6 +45,7 @@ object SettingsStore {
     private const val KEY_HIDE_FINISHED = "hideFinished"
     private const val KEY_SHOW_RING = "showRing"
     private const val KEY_DEBUG = "debug"
+    private const val KEY_FISHEYE = "fisheye"
     private const val KEY_HINT_VERSION = "hintVersion"
     private const val KEY_RING_STYLE = "ringStyle"
 
@@ -55,11 +58,18 @@ object SettingsStore {
         if (appContext != null) return
         appContext = context.applicationContext
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // 方屏没有圆表那种「中间放大」的参照，默认关掉鱼眼；圆屏默认开
+        val defaultFisheye = context.resources.configuration.isScreenRound
         _settings.value = WearSettings(
             palette = WearPalettes.byKey(prefs.getString(KEY_PALETTE, null)),
             hideFinished = prefs.getBoolean(KEY_HIDE_FINISHED, false),
             showRing = prefs.getBoolean(KEY_SHOW_RING, true),
             debug = prefs.getBoolean(KEY_DEBUG, false),
+            fisheye = if (prefs.contains(KEY_FISHEYE)) {
+                prefs.getBoolean(KEY_FISHEYE, defaultFisheye)
+            } else {
+                defaultFisheye
+            },
             hintVersion = prefs.getInt(KEY_HINT_VERSION, 0),
             ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc"
         )
@@ -83,6 +93,11 @@ object SettingsStore {
     fun setDebug(value: Boolean) {
         update { it.copy(debug = value) }
         persist { putBoolean(KEY_DEBUG, value) }
+    }
+
+    fun setFisheye(value: Boolean) {
+        update { it.copy(fisheye = value) }
+        persist { putBoolean(KEY_FISHEYE, value) }
     }
 
     fun setRingStyle(value: String) {
