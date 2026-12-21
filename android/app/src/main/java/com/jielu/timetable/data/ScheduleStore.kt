@@ -36,7 +36,7 @@ object ScheduleStore {
         val sample = runCatching {
             context.assets.open("sample.json").bufferedReader().use { it.readText() }
         }.getOrNull()
-        val seeded = sample?.let { ScheduleData.parse(it) }
+        val seeded = sample?.let { ScheduleData.parse(it)?.withoutExpiredAdjustments() }
         _data.value = seeded
         if (seeded != null) persist(seeded)
     }
