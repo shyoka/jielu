@@ -292,7 +292,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingRow(Icons.Filled.Star, "下载手表版", "Wear OS 3+ · 独立安装") {
-                        openUrl(context, "https://github.com/shyoka/jielu/releases/tag/v1.11.7")
+                        openUrl(context, "https://github.com/shyoka/jielu/releases/latest")
                     }
                 }
             }
