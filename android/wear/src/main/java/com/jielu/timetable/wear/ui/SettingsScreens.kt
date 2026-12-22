@@ -648,8 +648,7 @@ private fun AdjustmentListScreen(
                 )
             }
         } else {
-            items(adjustments.size, key = { adjustments[it].id }) { index ->
-                val adjustment = adjustments[index]
+            adjustments.forEach { adjustment ->
                 val from = adjustment.fromDate
                 val to = adjustment.toDate
                 val title = when {
@@ -664,22 +663,24 @@ private fun AdjustmentListScreen(
                     from != null && to != null -> "${weekdayCN(from)} → ${weekdayCN(to)}"
                     else -> "左滑更改或删除"
                 }
-                SwipeActionRow(
-                    onEdit = { onEdit(adjustment.id) },
-                    onRequestDelete = { reveal ->
-                        pendingDelete = adjustment
-                        pendingReveal = reveal
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    listState = listState
-                ) {
-                    Chip(
+                item(key = adjustment.id) {
+                    SwipeActionRow(
+                        onEdit = { onEdit(adjustment.id) },
+                        onRequestDelete = { reveal ->
+                            pendingDelete = adjustment
+                            pendingReveal = reveal
+                        },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        secondaryLabel = { Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        onClick = { onEdit(adjustment.id) },
-                        colors = ChipDefaults.secondaryChipColors()
-                    )
+                        listState = listState
+                    ) {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            secondaryLabel = { Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            onClick = { onEdit(adjustment.id) },
+                            colors = ChipDefaults.secondaryChipColors()
+                        )
+                    }
                 }
             }
         }
@@ -702,8 +703,10 @@ private fun AdjustmentListScreen(
         },
         onConfirm = {
             val item = pendingDelete
+            val reveal = pendingReveal
             pendingDelete = null
             pendingReveal = null
+            reveal?.let { state -> scope.launch { state.snapTo(RevealValue.Covered) } }
             if (item != null && ScheduleStore.removeAdjustment(item.id)) {
                 val date = item.fromDate
                 onNotice("已删除 · ${date?.let(::monthDay) ?: "调整"}")
@@ -1533,7 +1536,9 @@ private fun CourseDayScreen(
     onEditCourse: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    val courses = remember(data, date) { data?.coursesOn(date).orEmpty() }
+    // 直接按当前 data 计算：删除课程后 data 一变，计数和列表同一帧更新，
+    // 不经过 remember 缓存，避免偶发的「删了但数目不变」。
+    val courses = data?.coursesOn(date).orEmpty()
     val listState = rememberTransformingLazyColumnState()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Course?>(null) }
@@ -1571,30 +1576,34 @@ private fun CourseDayScreen(
                 )
             }
         }
-        items(courses.size, key = { courses[it].id }) { index ->
-            val course = courses[index]
-            SwipeActionRow(
-                onEdit = { onEditCourse(course.id) },
-                onRequestDelete = { reveal ->
-                    pendingDelete = course
-                    pendingReveal = reveal
-                },
-                modifier = Modifier.fillMaxWidth(),
-                listState = listState
-            ) {
-                Chip(
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(course.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = {
-                        Text(
-                            text = "${course.start} · ${course.room}".trim().trimEnd('·', ' '),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+        // 像 Wraive 一样逐项用稳定的课程 id 作为 key：
+        // 删除后对应那一项连同它的 SwipeToReveal 状态一起移除，后面的条目自动补位，
+        // 不会因为按位置取 key 把滑开的旧状态错位到别的课程上。
+        courses.forEach { course ->
+            item(key = course.id) {
+                SwipeActionRow(
+                    onEdit = { onEditCourse(course.id) },
+                    onRequestDelete = { reveal ->
+                        pendingDelete = course
+                        pendingReveal = reveal
                     },
-                    onClick = { onEditCourse(course.id) },
-                    colors = ChipDefaults.secondaryChipColors()
-                )
+                    modifier = Modifier.fillMaxWidth(),
+                    listState = listState
+                ) {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(course.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        secondaryLabel = {
+                            Text(
+                                text = "${course.start} · ${course.room}".trim().trimEnd('·', ' '),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        onClick = { onEditCourse(course.id) },
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
             }
         }
         if (courses.isEmpty()) {
@@ -1631,8 +1640,11 @@ private fun CourseDayScreen(
         },
         onConfirm = {
             val item = pendingDelete
+            val reveal = pendingReveal
             pendingDelete = null
             pendingReveal = null
+            // 先把滑开的行收起再删数据，避免移除瞬间残留展开的偏移动画
+            reveal?.let { state -> scope.launch { state.snapTo(RevealValue.Covered) } }
             if (item != null && ScheduleStore.deleteCourse(item.id)) {
                 onNotice("已删除 ${item.name}")
             }

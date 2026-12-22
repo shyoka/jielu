@@ -218,13 +218,12 @@ object ScheduleStore {
             note = note.trim()
         )
         updateOverrides { current ->
-            val suppress = if (oldId.isNotEmpty() && !oldId.startsWith(LOCAL_ADJUSTMENT_PREFIX)) {
-                current.suppressedAdjustments + oldId
-            } else {
-                current.suppressedAdjustments
-            }
             current.copy(
-                suppressedAdjustments = suppress,
+                suppressedAdjustments = if (oldId.isNotBlank()) {
+                    current.suppressedAdjustments + oldId
+                } else {
+                    current.suppressedAdjustments
+                },
                 adjustments = current.adjustments
                     .filterNot { it.id == oldId || it.from == item.from } + item
             )
@@ -232,16 +231,18 @@ object ScheduleStore {
         return true
     }
 
-    /** 删除一条调整：本机新建的直接删，手机推来的只在本机屏蔽。 */
+    /**
+     * 删除一条调整：覆盖层里的本机记录直接删，基线里手机推来的用「屏蔽」。
+     * 老版本覆盖层里可能存着不带 `local-adj-` 前缀的本地项，
+     * 所以两处都清一遍，不能只按 id 前缀二选一，否则那条会删不掉。
+     */
     fun removeAdjustment(id: String): Boolean {
-        val exists = _data.value?.adjustments?.any { it.id == id } == true
-        if (!exists) return false
+        if (id.isBlank()) return false
         updateOverrides { current ->
-            if (id.startsWith(LOCAL_ADJUSTMENT_PREFIX)) {
-                current.copy(adjustments = current.adjustments.filterNot { it.id == id })
-            } else {
-                current.copy(suppressedAdjustments = current.suppressedAdjustments + id)
-            }
+            current.copy(
+                adjustments = current.adjustments.filterNot { it.id == id },
+                suppressedAdjustments = current.suppressedAdjustments + id
+            )
         }
         return true
     }
@@ -347,8 +348,7 @@ object ScheduleStore {
         val exists = _data.value?.courses?.any { it.id == course.id } == true
         if (!exists) return false
         updateOverrides { current ->
-            val existing = current.courses.mapTo(HashSet()) { it.id }
-            val nextCourses = if (course.id in existing) {
+            val nextCourses = if (current.courses.any { it.id == course.id }) {
                 current.courses.map { if (it.id == course.id) course else it }
             } else {
                 current.courses + course
@@ -358,15 +358,19 @@ object ScheduleStore {
         return true
     }
 
+    /**
+     * 删除一门课：覆盖层里本机存的记录要删掉，同时记进 `deletedCourses`
+     * 把基线（手机推来的）里同 id 的那条也挡掉。
+     * 旧版本覆盖层里的课程 id 不一定是 `local-course-` 前缀，
+     * 只按前缀判断会「界面删了但数据没删」，所以两边一起处理。
+     */
     fun deleteCourse(id: String): Boolean {
-        val exists = _data.value?.courses?.any { it.id == id } == true
-        if (!exists) return false
+        if (id.isBlank()) return false
         updateOverrides { current ->
-            if (id.startsWith(LOCAL_COURSE_PREFIX)) {
-                current.copy(courses = current.courses.filterNot { it.id == id })
-            } else {
-                current.copy(deletedCourses = current.deletedCourses + id)
-            }
+            current.copy(
+                courses = current.courses.filterNot { it.id == id },
+                deletedCourses = current.deletedCourses + id
+            )
         }
         return true
     }
