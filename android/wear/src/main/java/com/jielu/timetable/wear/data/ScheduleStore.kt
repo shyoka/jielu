@@ -200,6 +200,38 @@ object ScheduleStore {
         return true
     }
 
+    /** 更改一条调整：旧的本机记录替换掉，旧基线记录在本机屏蔽，新旧日期都立即生效。 */
+    fun updateAdjustment(
+        oldId: String,
+        kind: String,
+        from: LocalDate,
+        to: LocalDate?,
+        note: String = ""
+    ): Boolean {
+        val normalized = if (kind == "off") "off" else "swap"
+        if (normalized == "swap" && (to == null || to == from)) return false
+        val item = Adjustment(
+            id = "$LOCAL_ADJUSTMENT_PREFIX${System.currentTimeMillis()}",
+            kind = normalized,
+            from = from.toString(),
+            to = if (normalized == "off") "" else to.toString(),
+            note = note.trim()
+        )
+        updateOverrides { current ->
+            val suppress = if (oldId.isNotEmpty() && !oldId.startsWith(LOCAL_ADJUSTMENT_PREFIX)) {
+                current.suppressedAdjustments + oldId
+            } else {
+                current.suppressedAdjustments
+            }
+            current.copy(
+                suppressedAdjustments = suppress,
+                adjustments = current.adjustments
+                    .filterNot { it.id == oldId || it.from == item.from } + item
+            )
+        }
+        return true
+    }
+
     /** 删除一条调整：本机新建的直接删，手机推来的只在本机屏蔽。 */
     fun removeAdjustment(id: String): Boolean {
         val exists = _data.value?.adjustments?.any { it.id == id } == true
@@ -307,6 +339,22 @@ object ScheduleStore {
             note = ""
         )
         updateOverrides { it.copy(courses = it.courses + course) }
+        return true
+    }
+
+    /** 修改一门课：本机建的原地替换，手机推来的以同 id 覆盖层顶替基线。 */
+    fun updateCourse(course: Course): Boolean {
+        val exists = _data.value?.courses?.any { it.id == course.id } == true
+        if (!exists) return false
+        updateOverrides { current ->
+            val existing = current.courses.mapTo(HashSet()) { it.id }
+            val nextCourses = if (course.id in existing) {
+                current.courses.map { if (it.id == course.id) course else it }
+            } else {
+                current.courses + course
+            }
+            current.copy(courses = nextCourses)
+        }
         return true
     }
 

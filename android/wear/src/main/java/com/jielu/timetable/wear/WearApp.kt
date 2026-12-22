@@ -126,10 +126,17 @@ private fun WearMain() {
     // 全在进入的那一帧里组合，低端表就会先卡半秒。所以首帧只建当前页，
     // 画面出来、且没有正在滑动时，再把邻居页预组合上，后续翻页依旧跟手。
     var prefetch by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        delay(1200)
-        while (pagerState.isScrollInProgress) delay(120)
-        prefetch = 1
+    val warmupAll = settings.warmupAll
+    LaunchedEffect(warmupAll) {
+        if (warmupAll) {
+            // 实验性：进入时把四个主页面一起渲染，试试能否减轻尚未 AOT 编译时的卡顿
+            prefetch = PAGE_COUNT - 1
+        } else {
+            prefetch = 0
+            delay(1200)
+            while (pagerState.isScrollInProgress) delay(120)
+            prefetch = 1
+        }
     }
 
     JieluWearTheme(settings.palette) {

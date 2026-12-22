@@ -96,6 +96,17 @@ object ScheduleStore {
         d.copy(adjustments = d.adjustments.filterNot { it.isExpired() } + item)
     }
 
+    fun updateAdjustment(id: String, kind: String, from: LocalDate, to: LocalDate?, note: String) = update { d ->
+        val item = Adjustment(
+            id = id,
+            kind = if (kind == "off") "off" else "swap",
+            from = from.toString(),
+            to = if (kind == "swap" && to != null) to.toString() else "",
+            note = note.trim()
+        )
+        d.copy(adjustments = d.adjustments.map { if (it.id == id) item else it })
+    }
+
     fun removeAdjustment(id: String) = update { d ->
         d.copy(adjustments = d.adjustments.filterNot { it.id == id })
     }

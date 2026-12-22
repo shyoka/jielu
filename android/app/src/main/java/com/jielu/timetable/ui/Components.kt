@@ -17,13 +17,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,6 +64,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -71,6 +77,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -471,5 +478,105 @@ fun WavyDivider(
             color,
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
+    }
+}
+
+/**
+ * 手机端列表行的左滑操作：向左滑露出「更改 / 删除」两个按钮。
+ * 内容本身照常点击，滑开后点操作按钮会自动收回。
+ */
+@Composable
+fun SwipeRevealRow(
+    onEdit: (() -> Unit)?,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val buttonWidth = 70.dp
+    val actionsWidth = if (onEdit != null) buttonWidth * 2 else buttonWidth
+    val actionsPx = with(LocalDensity.current) { actionsWidth.toPx() }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+    ) {
+        Row(
+            modifier = Modifier.matchParentSize(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onEdit != null) {
+                Column(
+                    modifier = Modifier
+                        .width(buttonWidth)
+                        .fillMaxHeight()
+                        .background(scheme.secondaryContainer)
+                        .clickable {
+                            scope.launch { offset.snapTo(0f) }
+                            onEdit()
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        tint = scheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text("更改", color = scheme.onSecondaryContainer, fontSize = 11.sp)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .width(buttonWidth)
+                    .fillMaxHeight()
+                    .background(scheme.errorContainer)
+                    .clickable {
+                        scope.launch { offset.snapTo(0f) }
+                        onDelete()
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = scheme.onErrorContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.height(2.dp))
+                Text("删除", color = scheme.onErrorContainer, fontSize = 11.sp)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offset.value }
+                .background(scheme.surfaceContainerLow)
+                .pointerInput(actionsPx) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                offset.animateTo(if (offset.value < -actionsPx * 0.35f) -actionsPx else 0f)
+                            }
+                        },
+                        onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                offset.snapTo((offset.value + dragAmount).coerceIn(-actionsPx, 0f))
+                            }
+                        }
+                    )
+                }
+        ) {
+            content()
+        }
     }
 }

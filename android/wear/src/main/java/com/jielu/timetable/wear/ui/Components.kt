@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -29,6 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -61,6 +65,11 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScrollPro
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.RevealDirection
+import androidx.wear.compose.material3.RevealValue
+import androidx.wear.compose.material3.SwipeToReveal
+import androidx.wear.compose.material3.rememberRevealState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -82,6 +91,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 
 /** 每分钟整点刷新一次的「现在」，放在页内读取，避免整棵 Pager 一起重组。 */
 @Composable
@@ -621,4 +631,51 @@ fun ToggleChip(
         label = { label() },
         secondaryLabel = secondaryLabel?.let { { it() } }
     )
+}
+
+/**
+ * 左滑露出「更改 / 删除」的列表项，和 Wraive 一样用 Wear M3 的 [SwipeToReveal]。
+ * 左滑露出按钮，继续滑到底直接触发主操作（删除）。
+ */
+@Composable
+fun SwipeActionRow(
+    onEdit: (() -> Unit)?,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val revealState = rememberRevealState()
+    val scope = rememberCoroutineScope()
+    SwipeToReveal(
+        revealState = revealState,
+        revealDirection = RevealDirection.RightToLeft,
+        onSwipePrimaryAction = onDelete,
+        primaryAction = {
+            PrimaryActionButton(
+                onClick = onDelete,
+                icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                text = { Text("删除") },
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
+            )
+        },
+        secondaryAction = if (onEdit != null) {
+            {
+                SecondaryActionButton(
+                    onClick = {
+                        scope.launch {
+                            revealState.snapTo(RevealValue.Covered)
+                            onEdit()
+                        }
+                    },
+                    icon = { Icon(Icons.Filled.Edit, contentDescription = null) }
+                )
+            }
+        } else {
+            null
+        },
+        modifier = modifier
+    ) {
+        content()
+    }
 }

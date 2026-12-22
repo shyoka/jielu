@@ -60,11 +60,7 @@ fun SettingsScreen(
     data: ScheduleData?,
     prefs: UiPrefs,
     onOpen: (SheetHost) -> Unit,
-    onToast: (String) -> Unit,
-    onDebugLoading: () -> Unit,
-    onDebugPages: () -> Unit,
-    onDebugRing: () -> Unit,
-    onDebugSheet: () -> Unit
+    onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -301,37 +297,11 @@ fun SettingsScreen(
         item {
             Section("调试") {
                 Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { AppPrefs.setDebug(!prefs.debug) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("调试模式", fontSize = 15.sp)
-                            Text(
-                                if (prefs.debug) "动画实验室已展开" else "打开后显示动画实验室",
-                                fontSize = 12.sp,
-                                color = scheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(checked = prefs.debug, onCheckedChange = { AppPrefs.setDebug(it) })
-                    }
-                    if (prefs.debug) {
-                        SettingRow(Icons.Filled.Notifications, "弹窗动画", "底部 Sheet 滑入、遮罩淡入") {
-                            onDebugSheet()
-                        }
-                        SettingRow(Icons.Filled.Refresh, "加载动画", "形状变换 · 2.2 秒后自动收起", onClick = onDebugLoading)
-                        SettingRow(Icons.Filled.DateRange, "页面转场", "课表 → 日历 → 设置，自动演示一遍", onClick = onDebugPages)
-                        SettingRow(Icons.Filled.Refresh, "进度环重播", "回到课表，看圆环从零转起", onClick = onDebugRing)
-                        SettingRow(Icons.Filled.Notifications, "提示条", "底部浮现 · 2.2 秒自动消失") {
-                            onToast("一条会自己消失的提示")
-                        }
-                        SettingRow(Icons.Filled.Refresh, "新手引导", "重新选颜色、进度条样式与显示项", onClick = {
-                            AppPrefs.resetOnboarding()
-                        })
-                    }
+                    SettingRow(
+                        Icons.Filled.Notifications,
+                        "调试中心",
+                        "动画实验室 · 新手引导 · 实验选项"
+                    ) { onOpen(SheetHost.Debug) }
                 }
             }
         }

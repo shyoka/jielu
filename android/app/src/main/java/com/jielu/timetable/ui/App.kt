@@ -150,11 +150,7 @@ fun JieluApp() {
                         data = data,
                         prefs = prefs,
                         onOpen = { sheet = it },
-                        onToast = { toast = it },
-                        onDebugLoading = { loadingDemo = true },
-                        onDebugPages = { pageDemo = true },
-                        onDebugRing = { selected = LocalDate.now(); page = 0; toast = "回到课表，看圆环从零转起" },
-                        onDebugSheet = { sheet = SheetHost.Debug }
+                        onToast = { toast = it }
                     )
                 }
             }
@@ -204,7 +200,13 @@ fun JieluApp() {
                 onDismiss = { sheet = null },
                 onReplace = { sheet = it },
                 onToast = { toast = it },
-                onDebugLoading = { loadingDemo = true }
+                onDebugLoading = { loadingDemo = true },
+                onDebugPages = { pageDemo = true },
+                onDebugRing = {
+                    selected = LocalDate.now()
+                    page = 0
+                    toast = "回到课表，看圆环从零转起"
+                }
             )
         }
         }

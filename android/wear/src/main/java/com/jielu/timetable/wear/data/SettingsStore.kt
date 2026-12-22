@@ -33,6 +33,8 @@ data class WearSettings(
     val debug: Boolean = false,
     /** 列表鱼眼：方屏默认关闭、圆屏默认开启，可在设置里改。 */
     val fisheye: Boolean = true,
+    /** 实验性：进入软件时一次性渲染所有主页面，试着减轻未编译时的卡顿。 */
+    val warmupAll: Boolean = false,
     /** 上次走完新手引导时应用的 versionCode；版本变了就再走一次。 */
     val hintVersion: Int = 0,
     /** 首页进度环样式：arc | wavy | flow | liquid。 */
@@ -46,6 +48,7 @@ object SettingsStore {
     private const val KEY_SHOW_RING = "showRing"
     private const val KEY_DEBUG = "debug"
     private const val KEY_FISHEYE = "fisheye"
+    private const val KEY_WARMUP_ALL = "warmupAll"
     private const val KEY_HINT_VERSION = "hintVersion"
     private const val KEY_RING_STYLE = "ringStyle"
 
@@ -70,6 +73,7 @@ object SettingsStore {
             } else {
                 defaultFisheye
             },
+            warmupAll = prefs.getBoolean(KEY_WARMUP_ALL, false),
             hintVersion = prefs.getInt(KEY_HINT_VERSION, 0),
             ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc"
         )
@@ -98,6 +102,11 @@ object SettingsStore {
     fun setFisheye(value: Boolean) {
         update { it.copy(fisheye = value) }
         persist { putBoolean(KEY_FISHEYE, value) }
+    }
+
+    fun setWarmupAll(value: Boolean) {
+        update { it.copy(warmupAll = value) }
+        persist { putBoolean(KEY_WARMUP_ALL, value) }
     }
 
     fun setRingStyle(value: String) {

@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jielu.timetable.BuildConfig
 import com.jielu.timetable.data.Adjustment
+import com.jielu.timetable.data.AppPrefs
 import com.jielu.timetable.data.Course
 import com.jielu.timetable.data.Period
 import com.jielu.timetable.data.ScheduleData
@@ -80,7 +81,7 @@ sealed interface SheetHost {
     data class CourseEdit(val course: Course?, val date: LocalDate?) : SheetHost
     data object Courses : SheetHost
     data object Adjust : SheetHost
-    data class AdjustEdit(val kind: String) : SheetHost
+    data class AdjustEdit(val kind: String, val id: String? = null) : SheetHost
     data object Periods : SheetHost
     data object Term : SheetHost
     data object Backup : SheetHost
@@ -96,7 +97,9 @@ fun SheetLayer(
     onDismiss: () -> Unit,
     onReplace: (SheetHost?) -> Unit,
     onToast: (String) -> Unit,
-    onDebugLoading: () -> Unit
+    onDebugLoading: () -> Unit,
+    onDebugPages: () -> Unit,
+    onDebugRing: () -> Unit
 ) {
     if (sheet == null) return
     val data by ScheduleStore.data.collectAsState()
@@ -148,23 +151,33 @@ fun SheetLayer(
                     data = data,
                     onEdit = { onReplace(SheetHost.CourseEdit(it, null)) },
                     onNew = { onReplace(SheetHost.CourseEdit(null, null)) },
+                    onToast = notify,
                     onClose = onDismiss
                 )
                 SheetHost.Adjust -> AdjustContent(
                     data = data,
                     onNew = { onReplace(SheetHost.AdjustEdit(it)) },
+                    onEdit = { onReplace(SheetHost.AdjustEdit(it.kind, it.id)) },
                     onToast = notify,
                     onClose = onDismiss
                 )
                 is SheetHost.AdjustEdit -> AdjustEditContent(
+                    data = data,
                     kind = sheet.kind,
+                    editingId = sheet.id,
                     onClose = onDismiss,
                     onToast = notify
                 )
                 SheetHost.Periods -> PeriodsContent(data = data, onToast = notify, onClose = onDismiss)
                 SheetHost.Term -> TermContent(data = data, onToast = notify, onClose = onDismiss)
                 SheetHost.Backup -> BackupContent(data = data, onToast = notify, onClose = onDismiss)
-                SheetHost.Debug -> DebugContent(onDebugLoading = onDebugLoading, onClose = onDismiss)
+                SheetHost.Debug -> DebugContent(
+                    onDebugLoading = onDebugLoading,
+                    onDebugPages = onDebugPages,
+                    onDebugRing = onDebugRing,
+                    onNotify = notify,
+                    onClose = onDismiss
+                )
                 SheetHost.About -> AboutContent(onClose = onDismiss, onCredits = { onReplace(SheetHost.Credits) })
                 SheetHost.Credits -> CreditsContent(onClose = onDismiss)
             }
@@ -321,7 +334,6 @@ private fun CourseDetailContent(
     onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
-    var armed by remember(course.id) { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     SheetTitle(courseKicker(course).ifBlank { "课程" }, course.name, onClose)
     Text(
@@ -356,13 +368,11 @@ private fun CourseDetailContent(
             modifier = Modifier.weight(1f)
         ) { Text("编辑") }
         OutlinedButton(
-            onClick = { if (armed) onDelete() else armed = true },
+            onClick = onDelete,
             shape = RoundedCornerShape(20.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (armed) scheme.onPrimary else scheme.error),
-            modifier = Modifier
-                .weight(1f)
-                .then(if (armed) Modifier.background(scheme.primary, RoundedCornerShape(20.dp)) else Modifier)
-        ) { Text(if (armed) "再点一次删除" else "删除", fontSize = 13.sp) }
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.error),
+            modifier = Modifier.weight(1f)
+        ) { Text("删除", fontSize = 13.sp) }
     }
     Spacer(Modifier.height(6.dp))
     Text(
@@ -616,6 +626,7 @@ private fun CoursesContent(
     data: ScheduleData?,
     onEdit: (Course) -> Unit,
     onNew: () -> Unit,
+    onToast: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -629,30 +640,47 @@ private fun CoursesContent(
         Text("添加课程")
     }
     Spacer(Modifier.height(10.dp))
-    courses.forEach { course ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { onEdit(course) }
-                .padding(vertical = 8.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .width(4.dp)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(courseColor(course.tone, scheme.surface.isDarkSurface()))
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(course.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${weekdayCN(LocalDate.of(2026, 1, 5).plusDays(((course.day + 6) % 7).toLong()))} ${course.start}–${course.end}",
-                    fontSize = 12.sp,
-                    color = scheme.onSurfaceVariant
-                )
+    Text(
+        "左滑一行可更改或删除；课程详情里也能编辑。",
+        fontSize = 11.sp,
+        color = scheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 6.dp)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        courses.forEach { course ->
+            SwipeRevealRow(
+                onEdit = { onEdit(course) },
+                onDelete = {
+                    ScheduleStore.deleteCourses(setOf(course.id))
+                    onToast("已删除 ${course.name}")
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(scheme.surfaceContainerLow)
+                        .clickable { onEdit(course) }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .width(4.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(courseColor(course.tone, scheme.surface.isDarkSurface()))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(course.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${weekdayCN(LocalDate.of(2026, 1, 5).plusDays(((course.day + 6) % 7).toLong()))} ${course.start}–${course.end}",
+                            fontSize = 12.sp,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }
@@ -675,6 +703,7 @@ private fun adjustmentTitle(a: Adjustment): String {
 private fun AdjustContent(
     data: ScheduleData?,
     onNew: (String) -> Unit,
+    onEdit: (Adjustment) -> Unit,
     onToast: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -693,19 +722,39 @@ private fun AdjustContent(
     if (items.isEmpty()) {
         Text("还没有临时调整。", fontSize = 13.sp, color = scheme.onSurfaceVariant)
     }
-    items.forEach { item ->
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text(adjustmentTitle(item), fontSize = 14.sp)
-                if (item.note.isNotBlank()) {
-                    Text(item.note, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+    if (items.isNotEmpty()) {
+        Text(
+            "左滑一行可更改或删除。",
+            fontSize = 11.sp,
+            color = scheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.forEach { item ->
+            SwipeRevealRow(
+                onEdit = { onEdit(item) },
+                onDelete = {
+                    ScheduleStore.removeAdjustment(item.id)
+                    onToast("已恢复原课表")
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(scheme.surfaceContainerLow)
+                        .clickable { onEdit(item) }
+                        .padding(vertical = 10.dp, horizontal = 6.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(adjustmentTitle(item), fontSize = 14.sp)
+                        if (item.note.isNotBlank()) {
+                            Text(item.note, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                        }
+                    }
                 }
-            }
-            IconButton(onClick = {
-                ScheduleStore.removeAdjustment(item.id)
-                onToast("已恢复原课表")
-            }) {
-                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = scheme.onSurfaceVariant)
             }
         }
     }
@@ -713,16 +762,31 @@ private fun AdjustContent(
 
 @Composable
 private fun AdjustEditContent(
+    data: ScheduleData?,
     kind: String,
+    editingId: String?,
     onClose: () -> Unit,
     onToast: (String) -> Unit
 ) {
-    val swap = kind == "swap"
-    var from by remember { mutableStateOf(LocalDate.now().toString()) }
-    var to by remember { mutableStateOf(LocalDate.now().plusDays(1).toString()) }
-    var note by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    SheetTitle(if (swap) "临时调课" else "标记放假", if (swap) "把某天的课挪到另一天" else "让某天不上课", onClose)
+    val editing = editingId?.let { id -> data?.adjustments?.firstOrNull { it.id == id } }
+    val swap = (editing?.kind ?: kind) == "swap"
+    var from by remember(editingId) { mutableStateOf(editing?.from ?: LocalDate.now().toString()) }
+    var to by remember(editingId) {
+        mutableStateOf(
+            editing?.to?.takeIf { it.isNotBlank() } ?: LocalDate.now().plusDays(1).toString()
+        )
+    }
+    var note by remember(editingId) { mutableStateOf(editing?.note ?: "") }
+    var error by remember(editingId) { mutableStateOf("") }
+    SheetTitle(
+        if (editing != null) {
+            if (swap) "更改调课" else "更改放假"
+        } else {
+            if (swap) "临时调课" else "标记放假"
+        },
+        if (swap) "把某天的课挪到另一天" else "让某天不上课",
+        onClose
+    )
     FormField("原日期（yyyy-MM-dd）", from, { from = it })
     if (swap) {
         Spacer(Modifier.height(8.dp))
@@ -747,13 +811,26 @@ private fun AdjustEditContent(
                 error = "调到的日期要有效，且不能是同一天。"
                 return@Button
             }
-            ScheduleStore.addAdjustment(kind, f, if (swap) t else null, note)
-            onToast(if (swap) "调课已生效" else "已标记放假")
+            if (editing != null) {
+                ScheduleStore.updateAdjustment(editing.id, if (swap) "swap" else "off", f, if (swap) t else null, note)
+                onToast("调整已更新")
+            } else {
+                ScheduleStore.addAdjustment(kind, f, if (swap) t else null, note)
+                onToast(if (swap) "调课已生效" else "已标记放假")
+            }
             onClose()
         },
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
-    ) { Text(if (swap) "保存调课" else "保存") }
+    ) {
+        Text(
+            when {
+                editing != null -> "保存修改"
+                swap -> "保存调课"
+                else -> "保存"
+            }
+        )
+    }
 }
 
 /* ---------- 作息 ---------- */
@@ -999,20 +1076,62 @@ private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClos
 /* ---------- 调试弹窗 / 关于 ---------- */
 
 @Composable
-private fun DebugContent(onDebugLoading: () -> Unit, onClose: () -> Unit) {
-    SheetTitle("调试 · 弹窗", "弹窗动画", onClose)
+private fun DebugContent(
+    onDebugLoading: () -> Unit,
+    onDebugPages: () -> Unit,
+    onDebugRing: () -> Unit,
+    onNotify: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val also: (String) -> Unit = { message ->
+        onNotify(message)
+    }
+    SheetTitle("调试中心", "动画实验室", onClose)
     Text(
-        "从底部滑入，遮罩同步淡入。点右上角、遮罩或下面的按钮都能关上；收起时往回落到原位。",
+        "你现在看到的这个底部 Sheet 就是弹窗动画：从底部滑入、遮罩同步淡入。下面这些只播动画、改引导，不动课表。",
         fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = scheme.onSurfaceVariant
     )
     Spacer(Modifier.height(14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
-            Text("收起弹窗")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DebugRow("加载动画", "形状连续变形 · 2.2 秒后自动收起") {
+            onClose()
+            onDebugLoading()
         }
-        Button(onClick = { onClose(); onDebugLoading() }, shape = RoundedCornerShape(20.dp), modifier = Modifier.weight(1f)) {
-            Text("看加载动画")
+        DebugRow("页面转场", "课表 → 日历 → 设置，自动演示一遍") {
+            onClose()
+            onDebugPages()
+        }
+        DebugRow("进度环重播", "回到课表，看圆环从零转起") {
+            onClose()
+            onDebugRing()
+        }
+        DebugRow("重看新手引导", "颜色 → 进度条样式 → 隐藏上完的课") {
+            onClose()
+            AppPrefs.resetOnboarding()
+        }
+        DebugRow("提示条", "底部浮现 · 2.2 秒自动消失") {
+            also("一条会自己消失的提示")
+        }
+    }
+}
+
+@Composable
+private fun DebugRow(title: String, subtitle: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(scheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, fontSize = 12.sp, color = scheme.onSurfaceVariant)
         }
     }
 }

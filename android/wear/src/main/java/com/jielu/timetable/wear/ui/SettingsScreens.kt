@@ -68,12 +68,14 @@ sealed interface SettingsRoute {
     data object Root : SettingsRoute
     data object AdjustList : SettingsRoute
     data object AdjustNew : SettingsRoute
+    data class AdjustEdit(val id: String) : SettingsRoute
     data object Term : SettingsRoute
     data object Periods : SettingsRoute
     data class PeriodEdit(val index: Int) : SettingsRoute
     data object Courses : SettingsRoute
     data class CourseDay(val date: LocalDate) : SettingsRoute
     data class CourseNew(val fromDay: LocalDate? = null) : SettingsRoute
+    data class CourseEdit(val id: String) : SettingsRoute
     data object Import : SettingsRoute
     data object ImportFile : SettingsRoute
     data object RingStyle : SettingsRoute
@@ -119,8 +121,18 @@ fun SettingsDetailScreen(
             data = data,
             notice = notice,
             onNew = { onPush(SettingsRoute.AdjustNew) },
+            onEdit = { onPush(SettingsRoute.AdjustEdit(it)) },
             onNotice = onNotice,
             onBack = onExit
+        )
+        is SettingsRoute.AdjustEdit -> AdjustmentEditScreen(
+            data = data,
+            id = route.id,
+            onDone = { message ->
+                onNotice(message)
+                onBack()
+            },
+            onBack = onBack
         )
         SettingsRoute.AdjustNew -> AdjustmentWizard(
             onSaved = {
@@ -160,6 +172,7 @@ fun SettingsDetailScreen(
             notice = notice,
             onNotice = onNotice,
             onNew = { date -> onPush(SettingsRoute.CourseNew(date)) },
+            onEditCourse = { onPush(SettingsRoute.CourseEdit(it)) },
             onBack = onBack
         )
         is SettingsRoute.CourseNew -> CourseNewScreen(
@@ -169,6 +182,16 @@ fun SettingsDetailScreen(
                 // 存完就落在那一天的列表上，方便接着加下一节
                 onNotice(message)
                 onReplace(SettingsRoute.CourseDay(weekDateOf(day)))
+            },
+            onBack = onBack
+        )
+        is SettingsRoute.CourseEdit -> CourseNewScreen(
+            data = data,
+            presetDay = null,
+            edit = data?.courses?.firstOrNull { it.id == route.id },
+            onSaved = { message, _ ->
+                onNotice(message)
+                onBack()
             },
             onBack = onBack
         )
@@ -324,24 +347,11 @@ private fun SettingsHome(
 
         item { SectionLabel("调试") }
         item {
-            ToggleChip(
-                modifier = Modifier.fillMaxWidth(),
-                checked = settings.debug,
-                onCheckedChange = { SettingsStore.setDebug(it) },
-                label = { Text("调试模式") },
-                secondaryLabel = {
-                    Text(if (settings.debug) "动画实验室已开启" else "开启后可快速预览动画")
-                },
+            NavChip(
+                title = "调试中心",
+                detail = "动画实验室 · 实验选项 · 新手引导",
+                onClick = { onOpen(SettingsRoute.Debug) }
             )
-        }
-        if (settings.debug) {
-            item {
-                NavChip(
-                    title = "动画实验室",
-                    detail = "进度环 · 加载 · 覆盖层 · 滚动条",
-                    onClick = { onOpen(SettingsRoute.Debug) }
-                )
-            }
         }
 
         item { SectionLabel("数据（手机同步是可选的）") }
@@ -575,11 +585,11 @@ private fun AdjustmentListScreen(
     data: ScheduleData?,
     notice: String,
     onNew: () -> Unit,
+    onEdit: (String) -> Unit,
     onNotice: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val adjustments = data?.adjustments.orEmpty()
-    var armed by remember { mutableStateOf<String?>(null) }
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -629,9 +639,8 @@ private fun AdjustmentListScreen(
                 )
             }
         } else {
-            items(adjustments.size) { index ->
+            items(adjustments.size, key = { adjustments[it].id }) { index ->
                 val adjustment = adjustments[index]
-                val isArmed = armed == adjustment.id
                 val from = adjustment.fromDate
                 val to = adjustment.toDate
                 val title = when {
@@ -642,39 +651,212 @@ private fun AdjustmentListScreen(
                     else -> "临时调整"
                 }
                 val detail = when {
-                    isArmed -> "再点一次删除"
-                    adjustment.kind == "off" && from != null -> "${weekdayCN(from)} · 点按删除"
+                    adjustment.kind == "off" && from != null -> "${weekdayCN(from)} · 左滑更改或删除"
                     from != null && to != null -> "${weekdayCN(from)} → ${weekdayCN(to)}"
-                    else -> "点按删除"
+                    else -> "左滑更改或删除"
                 }
-                Chip(
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = { Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = {
-                        if (isArmed) {
-                            if (ScheduleStore.removeAdjustment(adjustment.id)) {
-                                onNotice("已删除 · $title")
-                            }
-                            armed = null
-                        } else {
-                            armed = adjustment.id
-                            onNotice("再点一次删除这条")
+                SwipeActionRow(
+                    onEdit = { onEdit(adjustment.id) },
+                    onDelete = {
+                        if (ScheduleStore.removeAdjustment(adjustment.id)) {
+                            onNotice("已删除 · $title")
                         }
                     },
-                    colors = if (isArmed) {
-                        ChipDefaults.primaryChipColors(
-                            backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            secondaryContentColor = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        ChipDefaults.secondaryChipColors()
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        secondaryLabel = { Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = { onEdit(adjustment.id) },
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
+            }
+        }
+        item { BackChip("返回设置", onBack) }
+    }
+}
+
+@Composable
+private fun AdjustmentEditScreen(
+    data: ScheduleData?,
+    id: String,
+    onDone: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val existing = data?.adjustments?.firstOrNull { it.id == id }
+    if (existing == null) {
+        ScrollColumn(
+            state = rememberTransformingLazyColumnState(),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            item {
+                Text(
+                    text = "这条调整已经不在了",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            item { BackChip("返回", onBack) }
+        }
+        return
+    }
+
+    var kind by remember(id) { mutableStateOf(existing.kind) }
+    var from by remember(id) { mutableStateOf(existing.fromDate ?: LocalDate.now()) }
+    var to by remember(id) {
+        mutableStateOf(existing.toDate ?: (existing.fromDate ?: LocalDate.now()).plusDays(1))
+    }
+    var error by remember(id) { mutableStateOf("") }
+    // 0 = 表单，1 = 选原日期 / 放假日期，2 = 选调到哪天
+    var picking by remember(id) { mutableStateOf(0) }
+    var weekOffset by remember(id) { mutableStateOf(0) }
+
+    if (picking != 0) {
+        val pickingTo = picking == 2
+        DayPickerScreen(
+            title = when {
+                pickingTo -> "调到哪天"
+                kind == "off" -> "哪天放假"
+                else -> "把哪天的课调过来"
+            },
+            hint = if (picking == 1 && kind == "off") "放假当天显示无课" else "点一天替换原来的日期",
+            weekOffset = weekOffset,
+            onWeekOffsetChange = { weekOffset = it },
+            blocked = { date -> pickingTo && date == from },
+            onPick = { date ->
+                if (pickingTo) {
+                    to = date
+                } else {
+                    from = date
+                    if (kind == "swap" && to == date) to = date.plusDays(1)
+                }
+                error = ""
+                picking = 0
+            },
+            onBack = { picking = 0 }
+        )
+        return
+    }
+
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "更改调整", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = error.ifBlank { "改类型或日期，保存后马上生效" },
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        if (existing.note.isNotBlank()) {
+            item {
+                Text(
+                    text = "备注 · ${existing.note}",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("放假一天") },
+                secondaryLabel = { Text("这天不用上课") },
+                onClick = { kind = "off"; error = "" },
+                colors = if (kind == "off") {
+                    ChipDefaults.primaryChipColors()
+                } else {
+                    ChipDefaults.secondaryChipColors()
+                }
+            )
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("调课到另一天") },
+                secondaryLabel = { Text("把这天的课挪到另一天") },
+                onClick = {
+                    kind = "swap"
+                    if (to == from) to = from.plusDays(1)
+                    error = ""
+                },
+                colors = if (kind == "swap") {
+                    ChipDefaults.primaryChipColors()
+                } else {
+                    ChipDefaults.secondaryChipColors()
+                }
+            )
+        }
+        item { SectionLabel(if (kind == "off") "放假日期" else "原日期") }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("${monthDay(from)} ${weekdayCN(from)}") },
+                secondaryLabel = { Text("点按改日期") },
+                onClick = {
+                    weekOffset = weekOffsetOf(from)
+                    picking = 1
+                }
+            )
+        }
+        if (kind == "swap") {
+            item { SectionLabel("调到") }
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("${monthDay(to)} ${weekdayCN(to)}") },
+                    secondaryLabel = { Text("目标日按原日期的课表上") },
+                    onClick = {
+                        weekOffset = weekOffsetOf(to)
+                        picking = 2
                     }
                 )
             }
         }
-        item { BackChip("返回设置", onBack) }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("保存修改") },
+                secondaryLabel = { Text("更新这条调整") },
+                onClick = {
+                    if (kind == "swap" && to == from) {
+                        error = "调到的日期不能和原日期同一天"
+                    } else if (
+                        ScheduleStore.updateAdjustment(
+                            oldId = id,
+                            kind = kind,
+                            from = from,
+                            to = if (kind == "swap") to else null,
+                            note = existing.note
+                        )
+                    ) {
+                        onDone(
+                            if (kind == "off") "已更新为 ${monthDay(from)} 放假"
+                            else "已更新调课 · ${monthDay(from)} → ${monthDay(to)}"
+                        )
+                    } else {
+                        error = "保存失败，检查一下日期"
+                    }
+                },
+                colors = ChipDefaults.primaryChipColors()
+            )
+        }
+        item { BackChip("取消", onBack) }
     }
 }
 
@@ -1117,7 +1299,6 @@ private fun PeriodEditScreen(
     val period = periods.getOrNull(index) ?: Period("08:00", "08:45")
     var start by remember(index, period.start) { mutableStateOf(period.start) }
     var end by remember(index, period.end) { mutableStateOf(period.end) }
-    var armed by remember(index) { mutableStateOf(false) }
     val valid = start < end
     val canDelete = periods.size > 1
 
@@ -1172,32 +1353,21 @@ private fun PeriodEditScreen(
             item {
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (armed) "再点一次删除" else "删除这一节") },
-                    secondaryLabel = {
-                        Text(if (armed) "第 ${index + 1} 节会被移除" else "只影响作息，不动已有课程")
-                    },
+                    label = { Text("删除这一节") },
+                    secondaryLabel = { Text("只影响作息，不动已有课程") },
                     onClick = {
-                        if (armed) {
-                            val synced = ScheduleStore.removePeriod(index)
-                            if (synced >= 0) {
-                                onDone(
-                                    "已删除第 ${index + 1} 节" +
-                                        if (synced > 0) " · $synced 门课程同步" else ""
-                                )
-                            }
-                        } else {
-                            armed = true
+                        val synced = ScheduleStore.removePeriod(index)
+                        if (synced >= 0) {
+                            onDone(
+                                "已删除第 ${index + 1} 节" +
+                                    if (synced > 0) " · $synced 门课程同步" else ""
+                            )
                         }
                     },
-                    colors = if (armed) {
-                        ChipDefaults.primaryChipColors(
-                            backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            secondaryContentColor = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        ChipDefaults.secondaryChipColors()
-                    }
+                    colors = ChipDefaults.secondaryChipColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                        secondaryContentColor = MaterialTheme.colorScheme.error
+                    )
                 )
             }
         }
@@ -1326,10 +1496,10 @@ private fun CourseDayScreen(
     notice: String,
     onNotice: (String) -> Unit,
     onNew: (LocalDate) -> Unit,
+    onEditCourse: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val courses = remember(data, date) { data?.coursesOn(date).orEmpty() }
-    var armed by remember { mutableStateOf<String?>(null) }
 
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
@@ -1346,7 +1516,7 @@ private fun CourseDayScreen(
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = if (courses.isEmpty()) "没有课" else "${courses.size} 节课",
+                    text = if (courses.isEmpty()) "没有课" else "${courses.size} 节课 · 左滑更改或删除",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
@@ -1363,40 +1533,31 @@ private fun CourseDayScreen(
                 )
             }
         }
-        items(courses.size) { index ->
+        items(courses.size, key = { courses[it].id }) { index ->
             val course = courses[index]
-            val isArmed = armed == course.id
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(course.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                secondaryLabel = {
-                    Text(
-                        text = if (isArmed) "再点一次删除" else "${course.start} · ${course.room}",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                onClick = {
-                    if (isArmed) {
-                        if (ScheduleStore.deleteCourse(course.id)) {
-                            onNotice("已删除 ${course.name}")
-                        }
-                        armed = null
-                    } else {
-                        armed = course.id
-                        onNotice("再点一次就删除 ${course.name}")
+            SwipeActionRow(
+                onEdit = { onEditCourse(course.id) },
+                onDelete = {
+                    if (ScheduleStore.deleteCourse(course.id)) {
+                        onNotice("已删除 ${course.name}")
                     }
                 },
-                colors = if (isArmed) {
-                    ChipDefaults.primaryChipColors(
-                        backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        secondaryContentColor = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    ChipDefaults.secondaryChipColors()
-                }
-            )
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(course.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = {
+                        Text(
+                            text = "${course.start} · ${course.room}".trim().trimEnd('·', ' '),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    onClick = { onEditCourse(course.id) },
+                    colors = ChipDefaults.secondaryChipColors()
+                )
+            }
         }
         if (courses.isEmpty()) {
             item {
@@ -1425,21 +1586,30 @@ private fun CourseNewScreen(
     data: ScheduleData?,
     presetDay: Int?,
     onSaved: (String, Int) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    edit: Course? = null
 ) {
     val periods = data?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
-    // 从某一天进来时直接跳到选节次，少一步
-    var step by remember { mutableStateOf(if (presetDay == null) 0 else 1) }
-    var day by remember { mutableStateOf(presetDay ?: 1) }
-    var periodIndex by remember { mutableStateOf(0) }
-    var name by remember { mutableStateOf("") }
-    var room by remember { mutableStateOf("") }
-    var teacher by remember { mutableStateOf("") }
-    var tone by remember { mutableStateOf("") }
-    var parity by remember { mutableStateOf("all") }
+    val editing = edit != null
+    // 从某一天进来时直接跳到选节次，少一步；编辑则直接落在详情页
+    var step by remember { mutableStateOf(if (editing) 2 else if (presetDay == null) 0 else 1) }
+    var day by remember { mutableStateOf(edit?.day ?: presetDay ?: 1) }
+    var periodIndex by remember {
+        mutableStateOf(
+            edit?.let { course ->
+                periods.indexOfFirst { it.start == course.start && it.end == course.end }
+                    .takeIf { it >= 0 } ?: 0
+            } ?: 0
+        )
+    }
+    var name by remember { mutableStateOf(edit?.name ?: "") }
+    var room by remember { mutableStateOf(edit?.room ?: "") }
+    var teacher by remember { mutableStateOf(edit?.teacher ?: "") }
+    var tone by remember { mutableStateOf(edit?.tone ?: "") }
+    var parity by remember { mutableStateOf(edit?.parity ?: "all") }
     var error by remember { mutableStateOf("") }
     BackHandler(enabled = step > 0) {
-        if (step == 1 && presetDay != null) onBack() else step -= 1
+        if (step == 1 && presetDay != null && !editing) onBack() else step -= 1
     }
 
     when (step) {
@@ -1452,7 +1622,10 @@ private fun CourseNewScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(text = "新增课程", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = if (editing) "编辑课程" else "新增课程",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     Text(
                         text = "第 1 步 · 选星期",
                         style = MaterialTheme.typography.bodyExtraSmall,
@@ -1469,7 +1642,11 @@ private fun CourseNewScreen(
                         day = weekday
                         step = 1
                     },
-                    colors = ChipDefaults.secondaryChipColors()
+                    colors = if (editing && weekday == day) {
+                        ChipDefaults.primaryChipColors()
+                    } else {
+                        ChipDefaults.secondaryChipColors()
+                    }
                 )
             }
             item { BackChip("取消", onBack) }
@@ -1503,10 +1680,14 @@ private fun CourseNewScreen(
                         periodIndex = index
                         step = 2
                     },
-                    colors = ChipDefaults.secondaryChipColors()
+                    colors = if (editing && index == periodIndex) {
+                        ChipDefaults.primaryChipColors()
+                    } else {
+                        ChipDefaults.secondaryChipColors()
+                    }
                 )
             }
-            item { BackChip("返回") { if (presetDay == null) step = 0 else onBack() } }
+            item { BackChip("返回") { if (presetDay == null || editing) step = 0 else onBack() } }
         }
 
         else -> ScrollColumn(
@@ -1521,7 +1702,9 @@ private fun CourseNewScreen(
                 ) {
                     Text(text = weekdayLabel(day), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        text = error.ifBlank { "第 ${periodIndex + 1} 节 · 起个名字" },
+                        text = error.ifBlank {
+                            "第 ${periodIndex + 1} 节 · " + if (editing) "修改这门课" else "起个名字"
+                        },
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
@@ -1566,11 +1749,27 @@ private fun CourseNewScreen(
             item {
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("保存课程") },
+                    label = { Text(if (editing) "保存修改" else "保存课程") },
                     onClick = {
                         val period = periods.getOrNull(periodIndex) ?: periods.first()
                         if (name.isBlank()) {
                             error = "先给课程起个名字"
+                        } else if (edit != null) {
+                            val updated = edit.copy(
+                                day = day,
+                                name = name.trim(),
+                                start = period.start,
+                                end = period.end,
+                                room = room.trim(),
+                                teacher = teacher.trim(),
+                                tone = tone.ifBlank { edit.tone },
+                                parity = parity
+                            )
+                            if (ScheduleStore.updateCourse(updated)) {
+                                onSaved("已更新 ${name.trim()}", day)
+                            } else {
+                                error = "保存失败，课程可能已被删除"
+                            }
                         } else if (
                             ScheduleStore.addCourse(
                                 day = day,
@@ -2015,6 +2214,14 @@ internal fun BackChip(text: String, onBack: () -> Unit) {
 }
 
 private fun monthDay(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}"
+
+/** 目标日期所在周相对本周的偏移，给日期选择页定位。 */
+private fun weekOffsetOf(date: LocalDate): Int {
+    val today = LocalDate.now()
+    val thisMonday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val targetMonday = date.minusDays((date.dayOfWeek.value - 1).toLong())
+    return (java.time.temporal.ChronoUnit.DAYS.between(thisMonday, targetMonday) / 7).toInt()
+}
 
 private fun weekdayIndex(date: LocalDate): Int {
     val value = date.dayOfWeek.value

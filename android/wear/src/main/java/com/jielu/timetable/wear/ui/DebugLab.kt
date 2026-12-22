@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import com.jielu.timetable.wear.data.SettingsStore
 import kotlinx.coroutines.delay
 
 private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -40,6 +42,7 @@ private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
  */
 @Composable
 fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
+    val settings by SettingsStore.settings.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     val ring = remember { Animatable(0f) }
@@ -65,9 +68,9 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "动画实验室", style = MaterialTheme.typography.titleSmall)
+                Text(text = "调试中心", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "只播动画，不改课表",
+                    text = "只播动画、改实验选项，不动课表",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
@@ -130,12 +133,40 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
+        item { SectionLabel("实验性") }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
+                checked = settings.warmupAll,
+                onCheckedChange = { SettingsStore.setWarmupAll(it) },
+                label = { Text("启动时预热所有页面") },
+                secondaryLabel = {
+                    Text(
+                        if (settings.warmupAll) {
+                            "进入软件时一次性渲染四个主页面"
+                        } else {
+                            "关闭 · 只预渲染相邻页"
+                        }
+                    )
+                }
+            )
+        }
+        item {
+            Text(
+                text = "试试在系统还没完成编译时，能不能靠提前渲染所有页面减少首次翻页的卡顿；对启动速度可能有影响。",
+                style = MaterialTheme.typography.bodyExtraSmall,
+                color = JieluColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item { SectionLabel("引导") }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("重看新手引导") },
                 secondaryLabel = { Text("立刻再走一遍：鱼眼 → 进度条样式") },
-                onClick = { com.jielu.timetable.wear.data.SettingsStore.resetHint() },
+                onClick = { SettingsStore.resetHint() },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
