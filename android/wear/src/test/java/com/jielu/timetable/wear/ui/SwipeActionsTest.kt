@@ -117,9 +117,38 @@ class SwipeActionsTest {
     @Test
     fun course_edit_screen_opens_prefilled() {
         render(SettingsRoute.CourseEdit("c1"))
-        compose.onNodeWithText("数学").assertExists()
+        compose.onNodeWithText("星期 · 周一").assertExists()
+        compose.onNodeWithText("节次 · 第 1 节").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("保存修改"))
         compose.onNodeWithText("保存修改").assertExists()
+    }
+
+    @Test
+    fun editing_course_back_returns_instead_of_entering_add_flow() {
+        var backed = false
+        compose.setContent {
+            JieluWearTheme(WearPalettes.clay) {
+                AppScaffold {
+                    SettingsDetailScreen(
+                        route = SettingsRoute.CourseEdit("c1"),
+                        data = data(),
+                        notice = "",
+                        onNotice = {},
+                        onPush = {},
+                        onReplace = {},
+                        onBack = { backed = true },
+                        onExit = {}
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("返回"))
+        compose.onNodeWithText("返回").performClick()
+        compose.waitForIdle()
+        assertTrue(backed)
+        compose.onNodeWithText("新增课程").assertDoesNotExist()
+        compose.onNodeWithText("第 1 步 · 选星期").assertDoesNotExist()
     }
 
     @Test
@@ -199,5 +228,13 @@ class SwipeActionsTest {
         compose.waitForIdle()
         assertTrue(ScheduleStore.data.value?.courses.orEmpty().none { it.id == "c1" })
         compose.onNodeWithText("数学").assertDoesNotExist()
+    }
+
+    @Test
+    fun debug_loading_demo_is_a_persistent_secondary_screen() {
+        render(SettingsRoute.DebugLoading)
+        compose.onNodeWithText("加载动画").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("返回调试中心"))
+        compose.onNodeWithText("返回调试中心").assertExists()
     }
 }

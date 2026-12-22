@@ -88,7 +88,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val SlowFastEasing = CubicBezierEasing(0.55f, 0.04f, 0.9f, 0.62f)
+/** 每种形状切换各用一条慢到快的曲线，而不是所有变换共用一条。 */
+private val ShapeEasings = listOf(
+    CubicBezierEasing(0.55f, 0.04f, 0.90f, 0.62f),
+    CubicBezierEasing(0.45f, 0.00f, 0.95f, 0.55f),
+    CubicBezierEasing(0.62f, 0.02f, 0.85f, 0.68f),
+    CubicBezierEasing(0.50f, 0.00f, 1.00f, 0.70f),
+    CubicBezierEasing(0.60f, 0.05f, 0.92f, 0.58f)
+)
 private const val LOADING_SHAPES = 5
 
 /** 单个采样角上的形状点：0 圆、1 圆角方形（超椭圆）、2/3/4 三角 / 五边 / 六边形。 */
@@ -121,11 +128,11 @@ private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
 }
 
 /**
- * Material 3 Expressive 风格的不规则加载指示器。
+ * Material 3 Expressive 风格的不规则空心加载指示器。
  *
- * 不再是单纯的圆 ↔ 圆角方形：圆、圆角方形、三角形、五边形、六边形轮流变形，
- * 每个形状先停一小会儿，再用慢到快的曲线（SlowFastEasing）越变越快撞向下一个；
- * 同时整体旋转。全部用 Canvas 画，没有额外的布局节点。
+ * 轮廓在圆、圆角方形、三角形、五边形、六边形之间切换，每次切换单独播一段
+ * 慢到快的曲线（每段曲线还各不相同）；图形只画空心描边，再用一段高亮线条
+ * 绕着边框循环奔跑。全部用 Canvas 画，没有额外的布局节点。
  */
 @Composable
 fun ExpressiveLoading(
@@ -133,41 +140,81 @@ fun ExpressiveLoading(
     color: Color = MaterialTheme.colorScheme.primary,
     size: Dp = 34.dp
 ) {
-    val transition = rememberInfiniteTransition(label = "m3e-loading")
-    val t by transition.animateFloat(
+    val morph = remember { Animatable(0f) }
+    var shapeIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        var step = 0
+        while (true) {
+            shapeIndex = step % LOADING_SHAPES
+            morph.snapTo(0f)
+            // 每个形状停一下，再用这一段自己的曲线切换到下一个形状
+            delay(300)
+            morph.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 560,
+                    easing = ShapeEasings[step % ShapeEasings.size]
+                )
+            )
+            step++
+        }
+    }
+    val lineTransition = rememberInfiniteTransition(label = "m3e-loading-line")
+    val lineTurn by lineTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
-        label = "t"
+        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+        label = "line"
+    )
+    val spinTransition = rememberInfiniteTransition(label = "m3e-loading-spin")
+    val spin by spinTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing)),
+        label = "spin"
     )
     Canvas(modifier.size(size)) {
         val half = this.size.minDimension / 2f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val scaled = t * LOADING_SHAPES
-        val index = scaled.toInt().coerceAtMost(LOADING_SHAPES - 1)
-        val local = scaled - index
-        // 前 30% 保持当前形状，后 70% 用慢→快曲线切到下一个形状
-        val hold = 0.30f
-        val progress = if (local < hold) 0f else SlowFastEasing.transform((local - hold) / (1f - hold))
-        val shapeA = index % LOADING_SHAPES
-        val shapeB = (index + 1) % LOADING_SHAPES
-        val base = half * 0.84f
-        val stretch = 1f + 0.09f * sin(t * 2f * PI.toFloat() * 2f)
-        val path = Path()
+        val shapeA = shapeIndex % LOADING_SHAPES
+        val shapeB = (shapeIndex + 1) % LOADING_SHAPES
+        val progress = morph.value.coerceIn(0f, 1f)
+        val base = half * 0.72f
+        val strokeW = this.size.minDimension * 0.09f
         val steps = 72
-        for (i in 0..steps) {
+        val points = Array(steps) { i ->
             val angle = i / steps.toFloat() * 2f * PI.toFloat()
             val a = loadingShapePoint(shapeA, angle, base)
             val b = loadingShapePoint(shapeB, angle, base)
-            val x = a.x + (b.x - a.x) * progress
-            val y = a.y + (b.y - a.y) * progress
-            val px = center.x + x * stretch
-            val py = center.y + y / stretch
-            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            Offset(a.x + (b.x - a.x) * progress, a.y + (b.y - a.y) * progress)
         }
-        path.close()
-        rotate(t * 720f, pivot = center) {
-            drawPath(path, color)
+        rotate(spin * 360f, pivot = center) {
+            // 空心轮廓
+            val outline = Path()
+            points.forEachIndexed { i, p ->
+                if (i == 0) outline.moveTo(center.x + p.x, center.y + p.y)
+                else outline.lineTo(center.x + p.x, center.y + p.y)
+            }
+            outline.close()
+            drawPath(
+                outline,
+                color.copy(alpha = 0.24f),
+                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            // 绕着边框跑的加载线条
+            val head = (lineTurn * steps).toInt()
+            val tailLength = (steps * 0.28f).toInt().coerceAtLeast(3)
+            val running = Path()
+            for (k in 0..tailLength) {
+                val p = points[(head + k) % steps]
+                if (k == 0) running.moveTo(center.x + p.x, center.y + p.y)
+                else running.lineTo(center.x + p.x, center.y + p.y)
+            }
+            drawPath(
+                running,
+                color,
+                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
         }
     }
 }

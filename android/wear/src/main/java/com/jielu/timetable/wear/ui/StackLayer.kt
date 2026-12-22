@@ -12,9 +12,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,7 +51,6 @@ fun <T : Any> StackLayer(
     content: @Composable (value: T, back: () -> Unit, exit: () -> Unit) -> Unit
 ) {
     val top = stack.lastOrNull() ?: return
-    val below = stack.getOrNull(stack.lastIndex - 1)
     val scope = rememberCoroutineScope()
 
     // 记住上一次的层数，用来判断这次是「进」还是「原地换」
@@ -139,44 +140,63 @@ fun <T : Any> StackLayer(
                 )
             }
     ) {
-        if (below != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        // 被压在下面时略微缩小，退场时正好放大到 1.0
-                        val scale = 1f - 0.10f * progress.value
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                // 被盖住的页面点不到，回调给空实现即可
-                content(below, {}, {})
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = progress.value
-                    translationX = (1f - p) * size.width
-                    // 越靠近起点放大得越多，滑到位正好 1.0，进场的「推近」感更足
-                    val scale = 1f + 0.04f * (1f - p)
-                    scaleX = scale
-                    scaleY = scale
-                    // 滑开时收成圆角、到位变直角 —— M3 容器切换的形状变化，
-                    // 也让「这是一张正在移开的卡片」一眼看得出来。
-                    // 进场弹簧会过冲（p > 1），圆角半径必须夹在 0 以上：
-                    // Compose 1.8 的 RoundedCornerShape 收到负半径会直接抛异常。
-                    val radius = ((1f - p) * 32.dp.toPx()).coerceAtLeast(0f)
-                    shape = RoundedCornerShape(radius)
-                    clip = radius > 0.5f
+        // 整个栈都留在同一个 key(index) 循环里渲染（更深的页透明保留）：
+        // 推入 / 返回时原来的页面只是改变层级和透明度，Composable 的 key
+        // 与传进去的回调实例都不变，列表滚动位置、输入状态都能保住，
+        // 不会一进二级页再返回就跳回最顶上。
+        val topIndex = stack.lastIndex
+        for (index in 0..topIndex) {
+            val entry = stack[index]
+            val depth = topIndex - index
+            val isTop = depth == 0
+            key(index) {
+                // 传给页面内容的是「每个槽位固定不变」的回调实例：
+                // 页面在「当前级 / 上一级」之间换角色时参数实例不变，
+                // 内部 remember（列表滚动位置、输入内容等）不会被重建。
+                val isTopRef = rememberUpdatedState(isTop)
+                val backRef = rememberUpdatedState(requestBack)
+                val exitRef = rememberUpdatedState(requestExit)
+                val pageBack: () -> Unit = remember {
+                    { if (isTopRef.value) backRef.value() }
                 }
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            content(top, requestBack, requestExit)
+                val pageExit: () -> Unit = remember {
+                    { if (isTopRef.value) exitRef.value() }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = progress.value
+                            when {
+                                depth > 1 -> alpha = 0f
+                                isTop -> {
+                                    translationX = (1f - p) * size.width
+                                    // 越靠近起点放大得越多，滑到位正好 1.0，进场的「推近」感更足
+                                    val scale = 1f + 0.04f * (1f - p)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    // 滑开时收成圆角、到位变直角 —— M3 容器切换的形状变化，
+                                    // 也让「这是一张正在移开的卡片」一眼看得出来。
+                                    // 进场弹簧会过冲（p > 1），圆角半径必须夹在 0 以上：
+                                    // Compose 1.8 的 RoundedCornerShape 收到负半径会直接抛异常。
+                                    val radius = ((1f - p) * 32.dp.toPx()).coerceAtLeast(0f)
+                                    shape = RoundedCornerShape(radius)
+                                    clip = radius > 0.5f
+                                }
+                                else -> {
+                                    // 被压在下面时略微缩小，退场时正好放大到 1.0
+                                    val scale = 1f - 0.10f * p
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                            }
+                        }
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    // 被盖住的页面点不到，回调给空实现即可
+                    content(entry, pageBack, pageExit)
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.jielu.timetable.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,12 +93,6 @@ fun JieluApp() {
             toast = ""
         }
     }
-    LaunchedEffect(loadingDemo) {
-        if (loadingDemo) {
-            delay(2200)
-            loadingDemo = false
-        }
-    }
     LaunchedEffect(pageDemo) {
         if (pageDemo) {
             for (target in listOf(1, 2, 0)) {
@@ -176,21 +171,33 @@ fun JieluApp() {
             }
 
             if (loadingDemo) {
+                // 调试中心的加载动画演示：全屏二级层，一直循环，点任意处或返回键收起
+                BackHandler(enabled = true) { loadingDemo = false }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.35f)),
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+                        .clickable { loadingDemo = false },
                     contentAlignment = Alignment.Center
                 ) {
-                    Card(shape = RoundedCornerShape(30.dp)) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 34.dp, vertical = 26.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            ExpressiveLoading(size = 44.dp)
-                            Spacer(Modifier.height(10.dp))
-                            Text("正在加载…", style = MaterialTheme.typography.bodyMedium)
-                        }
+                    Column(
+                        modifier = Modifier.padding(horizontal = 34.dp, vertical = 26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        ExpressiveLoading(size = 72.dp)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "加载动画一直显示",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "空心多边形 · 加载线绕边框跑\n点按任意处返回",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }

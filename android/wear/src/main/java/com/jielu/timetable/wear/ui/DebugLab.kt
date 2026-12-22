@@ -30,7 +30,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.jielu.timetable.wear.data.SettingsStore
-import kotlinx.coroutines.delay
 
 private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
@@ -44,18 +43,11 @@ private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
     val settings by SettingsStore.settings.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(false) }
     val ring = remember { Animatable(0f) }
 
     LaunchedEffect(replay) {
         ring.snapTo(0f)
         ring.animateTo(0.72f, tween(durationMillis = 1200, easing = LabEase))
-    }
-    LaunchedEffect(loading) {
-        if (loading) {
-            delay(2400)
-            loading = false
-        }
     }
 
     ScrollColumn(
@@ -85,17 +77,13 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                     .background(JieluColors.Surface),
                 contentAlignment = Alignment.Center
             ) {
-                if (loading) {
-                    LoadingBlock("正在载入…")
-                } else {
-                    ProgressRing(
-                        progress = { ring.value },
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(10.dp)
-                    )
-                }
+                ProgressRing(
+                    progress = { ring.value },
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp)
+                )
             }
         }
         item {
@@ -110,8 +98,8 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("加载动画") },
-                secondaryLabel = { Text("转 2.4 秒后自己停") },
-                onClick = { loading = true },
+                secondaryLabel = { Text("进入二级页一直看") },
+                onClick = { onPush(SettingsRoute.DebugLoading) },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
@@ -247,5 +235,50 @@ fun DebugScrollScreen(onBack: () -> Unit) {
             }
         }
         item { BackChip("返回上一级", onBack) }
+    }
+}
+
+/** 一直显示加载动画的二级页：空心多边形 + 绕边框奔跑的加载线条。 */
+@Composable
+fun DebugLoadingScreen(onBack: () -> Unit) {
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "加载动画", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "空心描边 · 加载线绕边框跑",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                LoadingRing(diameter = 64.dp, stroke = 4.5.dp)
+            }
+        }
+        item {
+            Text(
+                text = "每次形状变换单独用一条慢到快的曲线，加载线沿轮廓一直绕圈。这一页会一直显示，返回调试中心即可离开。",
+                style = MaterialTheme.typography.bodyExtraSmall,
+                color = JieluColors.Muted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item { BackChip("返回调试中心", onBack) }
     }
 }

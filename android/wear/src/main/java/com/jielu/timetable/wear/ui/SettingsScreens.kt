@@ -83,6 +83,7 @@ sealed interface SettingsRoute {
     data object ImportFile : SettingsRoute
     data object RingStyle : SettingsRoute
     data object Debug : SettingsRoute
+    data object DebugLoading : SettingsRoute
     data object DebugOverlay : SettingsRoute
     data object DebugScroll : SettingsRoute
 }
@@ -220,6 +221,7 @@ fun SettingsDetailScreen(
             onPush = onPush,
             onBack = onBack
         )
+        SettingsRoute.DebugLoading -> DebugLoadingScreen(onBack = onBack)
         SettingsRoute.DebugOverlay -> DebugOverlayScreen(onBack = onBack)
         SettingsRoute.DebugScroll -> DebugScrollScreen(onBack = onBack)
     }
@@ -1665,8 +1667,15 @@ private fun CourseNewScreen(
     var tone by remember { mutableStateOf(edit?.tone ?: "") }
     var parity by remember { mutableStateOf(edit?.parity ?: "all") }
     var error by remember { mutableStateOf("") }
-    BackHandler(enabled = step > 0) {
-        if (step == 1 && presetDay != null && !editing) onBack() else step -= 1
+    BackHandler(enabled = editing || step > 0) {
+        if (editing) {
+            // 编辑时返回直接回上一页；在改星期/节次的子步骤里则回到编辑详情
+            if (step == 2) onBack() else step = 2
+        } else if (step == 1 && presetDay != null) {
+            onBack()
+        } else {
+            step -= 1
+        }
     }
 
     when (step) {
@@ -1684,7 +1693,7 @@ private fun CourseNewScreen(
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "第 1 步 · 选星期",
+                        text = if (editing) "改星期" else "第 1 步 · 选星期",
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted
                     )
@@ -1697,7 +1706,7 @@ private fun CourseNewScreen(
                     label = { Text(weekdayLabel(weekday)) },
                     onClick = {
                         day = weekday
-                        step = 1
+                        step = if (editing) 2 else 1
                     },
                     colors = if (editing && weekday == day) {
                         ChipDefaults.primaryChipColors()
@@ -1706,7 +1715,11 @@ private fun CourseNewScreen(
                     }
                 )
             }
-            item { BackChip("取消", onBack) }
+            item {
+                BackChip(if (editing) "返回编辑" else "取消") {
+                    if (editing) step = 2 else onBack()
+                }
+            }
         }
 
         1 -> ScrollColumn(
@@ -1721,7 +1734,11 @@ private fun CourseNewScreen(
                 ) {
                     Text(text = weekdayLabel(day), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        text = if (presetDay == null) "第 2 步 · 选节次" else "选节次",
+                        text = when {
+                            editing -> "改节次"
+                            presetDay == null -> "第 2 步 · 选节次"
+                            else -> "选节次"
+                        },
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted
                     )
@@ -1744,7 +1761,15 @@ private fun CourseNewScreen(
                     }
                 )
             }
-            item { BackChip("返回") { if (presetDay == null || editing) step = 0 else onBack() } }
+            item {
+                BackChip(if (editing) "返回编辑" else "返回") {
+                    when {
+                        editing -> step = 2
+                        presetDay == null -> step = 0
+                        else -> onBack()
+                    }
+                }
+            }
         }
 
         else -> ScrollColumn(
@@ -1765,6 +1790,25 @@ private fun CourseNewScreen(
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
+                    )
+                }
+            }
+            if (editing) {
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("星期 · ${weekdayLabel(day)}") },
+                        secondaryLabel = { Text("点按修改星期") },
+                        onClick = { step = 0 }
+                    )
+                }
+                item {
+                    val period = periods.getOrNull(periodIndex) ?: periods.first()
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("节次 · 第 ${periodIndex + 1} 节") },
+                        secondaryLabel = { Text("${period.start} – ${period.end} · 点按修改") },
+                        onClick = { step = 1 }
                     )
                 }
             }
@@ -1855,7 +1899,13 @@ private fun CourseNewScreen(
                     )
                 )
             }
-            item { BackChip("返回", { step = 1 }) }
+            item {
+                if (editing) {
+                    BackChip("返回", onBack)
+                } else {
+                    BackChip("返回", { step = 1 })
+                }
+            }
         }
     }
 }
