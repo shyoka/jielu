@@ -1,7 +1,13 @@
 package com.jielu.timetable.wear.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -2123,12 +2129,13 @@ private const val MAX_IMPORT_BYTES = 4L * 1024 * 1024
  *
  * 部分手表会把剪贴板截断，一份几十 KB 的 JSON 贴进来常常缺一大截；走文件就没有这个限制。
  *
- * 两条路：
- *  1. 系统文件选择器。Wear OS 上不是每台表都有 DocumentsUI，没有就退到第二条；
- *  2. 应用自己的文件夹（外部专属目录 + 内部目录），文件管理器或 adb 放进来就能列出来。
+ * 手表上的系统文件选择器经常只认媒体文件，JSON 点不了（甚至直接被过滤掉），所以这里给三条路：
+ *  1. 应用内文件浏览：授权「所有文件访问」后直接浏览手表存储（Download / Documents / 网盘下载目录等），
+ *     和 Wraive 的 WearFilePicker 同一个思路；
+ *  2. 系统文件选择器：MIME 同时给 json / 纯文本 / 二进制和 * / *，外加 GET_CONTENT 兼容入口；
+ *  3. 应用自己的文件夹（外部专属目录 + 内部目录），不需要任何权限，文件管理器或 adb 放进来就能列出来。
  *
- * MIME 故意放成 * / *：Wear OS 上的文件管理器常常只认媒体文件，课表可能得改名成 .jpg
- * 才列得出来 —— 这里认内容不认扩展名。
+ * 读文件认内容（JSON）不认扩展名。
  */
 @Composable
 private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
@@ -2136,6 +2143,9 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var storageGranted by remember { mutableStateOf(hasStorageAccess(context)) }
+    // null = 导入主页；非 null = 正在浏览手表存储里的这个目录
+    var browserDir by remember { mutableStateOf<File?>(null) }
 
     // 读文件、解析都在后台；界面只转一个圈
     val runImport: (suspend () -> String?) -> Unit = { read ->
@@ -2162,118 +2172,354 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         runImport { readUriText(context, uri) }
     }
+    // 少数 Wear ROM 只认 GET_CONTENT、不认 OPEN_DOCUMENT，作为兜底
+    val compatPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runImport { readUriText(context, uri) }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        storageGranted = granted
+        if (granted) {
+            browserDir = Environment.getExternalStorageDirectory()
+        } else {
+            error = "需要文件读取权限才能浏览手表里的文件"
+        }
+    }
+    val storageSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        storageGranted = hasStorageAccess(context)
+        if (storageGranted) browserDir = Environment.getExternalStorageDirectory()
+    }
+    val requestStorageAccess: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // 不同 ROM 的「所有文件访问」授权页 action 不一样，两个都试一下
+            val appPage = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            val allPage = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            val opened = runCatching { storageSettings.launch(appPage) }.isSuccess ||
+                runCatching { storageSettings.launch(allPage) }.isSuccess
+            if (!opened) {
+                error = "这台手表没有文件授权页，把文件放到应用文件夹再导入"
+            }
+        } else {
+            permission.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
 
-    // 文件夹列表在后台扫一次；几十个文件的 stat 在低端表上也要好几毫秒
+    // 应用专属文件夹不需要权限，随时列出来
     val files by produceState<List<File>?>(initialValue = null) {
         value = withContext(Dispatchers.IO) { localImportCandidates(context) }
     }
+
+    val rootDir = remember {
+        runCatching { Environment.getExternalStorageDirectory() }.getOrNull() ?: File("/storage/emulated/0")
+    }
+    val currentDir = browserDir
+    // 浏览外部存储：列当前目录（目录优先，其次按名字排；目录里东西太多只取前 150 个）
+    val listing by produceState<Pair<List<File>, String?>>(
+        initialValue = emptyList<File>() to null,
+        currentDir
+    ) {
+        val dir = currentDir ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val children = dir.listFiles()
+                    ?: error(if (dir.canRead()) "这个目录是空的" else "没有权限读取这个目录")
+                children.asSequence()
+                    .filter { !it.name.startsWith(".") }
+                    .filter { it.isDirectory || (it.isFile && it.length() in 1..MAX_IMPORT_BYTES) }
+                    .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+                    .take(150)
+                    .toList()
+            }.fold(
+                onSuccess = { it to null },
+                onFailure = { emptyList<File>() to (it.message?.takeIf { msg -> msg.isNotBlank() } ?: "读不了这个目录，先授权文件访问") }
+            )
+        }
+    }
+    val goUp: () -> Unit = {
+        val dir = browserDir
+        browserDir = if (dir != null && dir != rootDir && dir.parentFile != null) {
+            dir.parentFile
+        } else {
+            null
+        }
+    }
+    BackHandler(enabled = browserDir != null) { goUp() }
 
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
-        item {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = "从文件导入", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    text = "不经过剪贴板，整份一次读完",
-                    style = MaterialTheme.typography.bodyExtraSmall,
-                    color = JieluColors.Muted,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-        if (error.isNotBlank()) {
+        if (browserDir == null) {
             item {
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodyExtraSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-        if (busy) {
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) { LoadingRing() }
-            }
-        }
-        item {
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (busy) "正在导入…" else "打开文件选择器") },
-                secondaryLabel = { Text("从网盘或下载目录里挑") },
-                enabled = !busy,
-                onClick = {
-                    try {
-                        picker.launch(arrayOf("*/*"))
-                    } catch (error1: Throwable) {
-                        // 这台表没有 DocumentsUI，给一句人话而不是崩掉
-                        error = "这台手表没有文件选择器，用下面的列表"
-                    }
+                ) {
+                    Text(text = "从文件导入", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "不经过剪贴板，整份一次读完",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center
+                    )
                 }
-            )
-        }
-
-        item {
-            Text(
-                text = "应用文件夹里的文件",
-                style = MaterialTheme.typography.bodyExtraSmall,
-                color = JieluColors.Muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            )
-        }
-        val list = files
-        if (list == null) {
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) { LoadingRing(diameter = 16.dp, stroke = 2.dp) }
             }
-        } else if (list.isEmpty()) {
+            if (error.isNotBlank()) {
+                item {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            if (busy) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { LoadingRing() }
+                }
+            }
             item {
-                Text(
-                    text = "这里还没有文件",
-                    style = MaterialTheme.typography.bodyExtraSmall,
-                    color = JieluColors.Muted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (busy) "正在导入…" else "打开文件选择器") },
+                    secondaryLabel = { Text("网盘或下载目录里的 JSON") },
+                    enabled = !busy,
+                    onClick = {
+                        // 带上 json / 纯文本 / 二进制，再兜底 */*：只给 */* 时有些 ROM 的 picker 会把 json 过滤掉
+                        val types = arrayOf(
+                            "application/json",
+                            "text/plain",
+                            "application/octet-stream",
+                            "*/*"
+                        )
+                        val started = runCatching { picker.launch(types) }.isSuccess
+                        if (!started) {
+                            val fallback = runCatching { compatPicker.launch("*/*") }.isSuccess
+                            if (!fallback) error = "这台手表没有文件选择器，用下面的浏览或应用文件夹"
+                        }
+                    }
                 )
             }
-        } else {
-            list.forEach { file ->
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (storageGranted) "浏览手表里的文件" else "授权并浏览手表文件") },
+                    secondaryLabel = {
+                        Text(
+                            if (storageGranted) {
+                                "直接进 Download、Documents 等目录挑"
+                            } else {
+                                "系统选择器选不了 JSON 时用这个（Wraive 同款）"
+                            }
+                        )
+                    },
+                    enabled = !busy,
+                    onClick = {
+                        if (storageGranted) {
+                            browserDir = rootDir
+                        } else {
+                            requestStorageAccess()
+                        }
+                    }
+                )
+            }
+            if (!storageGranted) {
                 item {
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text(
-                                text = file.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        secondaryLabel = { Text(fileSizeLabel(file.length())) },
+                        label = { Text("只授权文件访问") },
+                        secondaryLabel = { Text("授权后上方按钮就能浏览存储") },
                         enabled = !busy,
-                        onClick = { runImport { readFileText(file) } },
+                        onClick = requestStorageAccess,
                         colors = ChipDefaults.secondaryChipColors()
                     )
                 }
             }
-        }
 
-        item { BackChip("取消", onBack) }
+            item {
+                Text(
+                    text = "应用文件夹里的文件",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                )
+            }
+            val list = files
+            if (list == null) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) { LoadingRing(diameter = 16.dp, stroke = 2.dp) }
+                }
+            } else if (list.isEmpty()) {
+                item {
+                    Text(
+                        text = "这里还没有文件",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                list.forEach { file ->
+                    item {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    text = file.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            secondaryLabel = { Text(fileSizeLabel(file.length())) },
+                            enabled = !busy,
+                            onClick = { runImport { readFileText(file) } },
+                            colors = ChipDefaults.secondaryChipColors()
+                        )
+                    }
+                }
+            }
+
+            item { BackChip("取消", onBack) }
+        } else {
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = currentDir?.name?.ifBlank { "/" } ?: "/",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = currentDir?.absolutePath ?: "",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            if (error.isNotBlank()) {
+                item {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            if (busy) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { LoadingRing() }
+                }
+            }
+            if (currentDir != null && currentDir != rootDir) {
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("上一级") },
+                        onClick = goUp,
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
+            }
+            val (children, listingError) = listing
+            if (listingError != null) {
+                item {
+                    Text(
+                        text = listingError,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("授权文件访问") },
+                        secondaryLabel = { Text("允许浏览手表存储里的目录") },
+                        onClick = requestStorageAccess,
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
+            } else if (children.isEmpty()) {
+                item {
+                    Text(
+                        text = "这个目录里没有可导入的文件",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                children.forEach { child ->
+                    item(key = child.absolutePath) {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    text = child.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            secondaryLabel = {
+                                Text(if (child.isDirectory) "文件夹" else fileSizeLabel(child.length()))
+                            },
+                            enabled = !busy,
+                            onClick = {
+                                if (child.isDirectory) {
+                                    browserDir = child
+                                } else {
+                                    runImport { readFileText(child) }
+                                }
+                            },
+                            colors = if (child.isDirectory) {
+                                ChipDefaults.secondaryChipColors()
+                            } else {
+                                ChipDefaults.primaryChipColors()
+                            }
+                        )
+                    }
+                }
+            }
+            item { BackChip("返回", goUp) }
+        }
     }
 }
+
+/** 是否已经能浏览公共存储（Android 11+ 看「所有文件访问」，更早的系统看读存储权限）。 */
+private fun hasStorageAccess(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // 个别 ROM / 测试环境拿不到 StorageVolume 列表时会抛异常，按未授权处理
+        runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+    } else {
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
 
 /** 读 SAF 给的 uri；超过上限就放弃。 */
 private fun readUriText(context: Context, uri: Uri): String? = runCatching {

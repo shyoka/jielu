@@ -1,5 +1,19 @@
 # 更新日志
 
+## 1.11.13（手表 / 手机）— 2026-12-22
+
+### 手表
+
+- **修复系统文件选择器选不了 JSON、无法导入课表**：
+  - 「从文件导入」新增**应用内文件浏览**（Wraive 的 WearFilePicker 思路）：授权「所有文件访问」（Android 11+；旧系统请求读存储权限）后，可以直接浏览手表存储根目录、Download、Documents 等目录，点 JSON 即导入，不再受系统选择器只列媒体文件的限制；目录打不开时会给出一句提示和重新授权入口。
+  - 系统文件选择器的 MIME 由单一 `*/*` 改为同时声明 `application/json`、`text/plain`、`application/octet-stream` 和 `*/*`；如果设备不支持 `ACTION_OPEN_DOCUMENT`，自动退回 `ACTION_GET_CONTENT`。
+  - 保留不需要任何权限的应用专属文件夹列表作为兜底；新增从目录浏览返回上一级的按钮。
+  - `AndroidManifest` 声明 `READ_EXTERNAL_STORAGE`（≤32）与 `MANAGE_EXTERNAL_STORAGE`，并启用 `requestLegacyExternalStorage` 兼容 Android 10。
+
+### 说明
+
+- 版本：手机 1.11.13（versionCode 30），手表 1.11.13（versionCode 32）。
+
 ## 1.11.12（手表 / 手机）— 2026-12-22
 
 ### 手表
