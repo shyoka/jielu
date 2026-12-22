@@ -654,7 +654,9 @@ private fun CoursesContent(
                     ScheduleStore.deleteCourses(setOf(course.id))
                     onToast("已删除 ${course.name}")
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                deleteTitle = "删除「${course.name}」？",
+                deleteMessage = "这门课会从课表里移除，删除后无法恢复。"
             ) {
                 Row(
                     modifier = Modifier
@@ -738,7 +740,9 @@ private fun AdjustContent(
                     ScheduleStore.removeAdjustment(item.id)
                     onToast("已恢复原课表")
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                deleteTitle = "删除这条调整？",
+                deleteMessage = "删除后这一天会恢复原课表。"
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

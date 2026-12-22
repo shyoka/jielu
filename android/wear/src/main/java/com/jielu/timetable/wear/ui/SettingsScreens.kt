@@ -46,10 +46,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.RevealState
+import androidx.wear.compose.material3.RevealValue
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import com.jielu.timetable.wear.BuildConfig
 import com.jielu.timetable.wear.R
+import com.jielu.timetable.wear.data.Adjustment
 import com.jielu.timetable.wear.data.Course
 import com.jielu.timetable.wear.data.LocalOverrides
 import com.jielu.timetable.wear.data.Period
@@ -590,8 +593,12 @@ private fun AdjustmentListScreen(
     onBack: () -> Unit
 ) {
     val adjustments = data?.adjustments.orEmpty()
+    val listState = rememberTransformingLazyColumnState()
+    val scope = rememberCoroutineScope()
+    var pendingDelete by remember { mutableStateOf<Adjustment?>(null) }
+    var pendingReveal by remember { mutableStateOf<RevealState?>(null) }
     ScrollColumn(
-        state = rememberTransformingLazyColumnState(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -657,12 +664,12 @@ private fun AdjustmentListScreen(
                 }
                 SwipeActionRow(
                     onEdit = { onEdit(adjustment.id) },
-                    onDelete = {
-                        if (ScheduleStore.removeAdjustment(adjustment.id)) {
-                            onNotice("已删除 · $title")
-                        }
+                    onRequestDelete = { reveal ->
+                        pendingDelete = adjustment
+                        pendingReveal = reveal
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    listState = listState
                 ) {
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
@@ -676,6 +683,31 @@ private fun AdjustmentListScreen(
         }
         item { BackChip("返回设置", onBack) }
     }
+
+    val target = pendingDelete
+    ConfirmDeleteDialog(
+        visible = target != null,
+        title = "删除这条调整？",
+        message = target?.let {
+            val date = it.fromDate
+            if (date != null) "删除后 ${monthDay(date)} 会恢复原课表。" else "删除后恢复原课表。"
+        } ?: "",
+        onDismiss = {
+            val reveal = pendingReveal
+            pendingDelete = null
+            pendingReveal = null
+            scope.launch { reveal?.animateTo(RevealValue.Covered) }
+        },
+        onConfirm = {
+            val item = pendingDelete
+            pendingDelete = null
+            pendingReveal = null
+            if (item != null && ScheduleStore.removeAdjustment(item.id)) {
+                val date = item.fromDate
+                onNotice("已删除 · ${date?.let(::monthDay) ?: "调整"}")
+            }
+        }
+    )
 }
 
 @Composable
@@ -1500,9 +1532,13 @@ private fun CourseDayScreen(
     onBack: () -> Unit
 ) {
     val courses = remember(data, date) { data?.coursesOn(date).orEmpty() }
+    val listState = rememberTransformingLazyColumnState()
+    val scope = rememberCoroutineScope()
+    var pendingDelete by remember { mutableStateOf<Course?>(null) }
+    var pendingReveal by remember { mutableStateOf<RevealState?>(null) }
 
     ScrollColumn(
-        state = rememberTransformingLazyColumnState(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1537,12 +1573,12 @@ private fun CourseDayScreen(
             val course = courses[index]
             SwipeActionRow(
                 onEdit = { onEditCourse(course.id) },
-                onDelete = {
-                    if (ScheduleStore.deleteCourse(course.id)) {
-                        onNotice("已删除 ${course.name}")
-                    }
+                onRequestDelete = { reveal ->
+                    pendingDelete = course
+                    pendingReveal = reveal
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                listState = listState
             ) {
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
@@ -1579,6 +1615,27 @@ private fun CourseDayScreen(
         }
         item { BackChip("返回课程列表", onBack) }
     }
+
+    val target = pendingDelete
+    ConfirmDeleteDialog(
+        visible = target != null,
+        title = "删除这门课？",
+        message = target?.let { "「${it.name}」会从课表里移除，无法恢复。" } ?: "",
+        onDismiss = {
+            val reveal = pendingReveal
+            pendingDelete = null
+            pendingReveal = null
+            scope.launch { reveal?.animateTo(RevealValue.Covered) }
+        },
+        onConfirm = {
+            val item = pendingDelete
+            pendingDelete = null
+            pendingReveal = null
+            if (item != null && ScheduleStore.deleteCourse(item.id)) {
+                onNotice("已删除 ${item.name}")
+            }
+        }
+    )
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.jielu.timetable.wear.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
@@ -64,9 +66,13 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScrollProgress
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.RevealDirection
+import androidx.wear.compose.material3.RevealState
 import androidx.wear.compose.material3.RevealValue
 import androidx.wear.compose.material3.SwipeToReveal
 import androidx.wear.compose.material3.rememberRevealState
@@ -390,10 +396,43 @@ fun ProgressRing(
     }
 }
 
+private val SlowFastEasing = CubicBezierEasing(0.55f, 0.04f, 0.9f, 0.62f)
+private const val LOADING_SHAPES = 5
+
+/** 单个采样角上的形状点：0 圆、1 圆角方形（超椭圆）、2/3/4 三角 / 五边 / 六边形。 */
+private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
+    return when (shape) {
+        0 -> Offset(cos(angle) * radius * 0.94f, sin(angle) * radius * 0.94f)
+        1 -> {
+            val c = cos(angle)
+            val s = sin(angle)
+            val e = 2f / 4.6f
+            Offset(
+                (if (c >= 0f) 1f else -1f) * abs(c).pow(e) * radius,
+                (if (s >= 0f) 1f else -1f) * abs(s).pow(e) * radius
+            )
+        }
+        else -> {
+            val sides = when (shape) {
+                2 -> 3
+                3 -> 5
+                else -> 6
+            }
+            val sector = 2f * PI.toFloat() / sides
+            val start = -PI.toFloat() / 2f
+            val t = ((angle - start) % sector + sector) % sector
+            val delta = abs(t - sector / 2f)
+            val r = radius * cos(sector / 2f) / cos(delta) * 0.95f
+            Offset(cos(angle) * r, sin(angle) * r)
+        }
+    }
+}
+
 /**
- * M3E 的不规则加载动画：轮廓在圆 → 圆角方形 → 圆之间连续变形，同时整体旋转。
+ * M3E 的不规则加载动画：圆、圆角方形、三角形、五边形、六边形轮流变形，
+ * 形状间先停一下，再用慢到快的曲线切到下一个；同时整体旋转。
  *
- * 保留了原来的签名（modifier / diameter / stroke），调用处不用改；
+ * 保留原来的签名（modifier / diameter / stroke），调用处不用改；
  * 全部在 Canvas 里画，动画在绘制阶段读取，低端表上也只重绘这一小块。
  */
 @Composable
@@ -406,7 +445,7 @@ fun LoadingRing(
     val t = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
         label = "morph"
     )
     val accent = MaterialTheme.colorScheme.primary
@@ -414,23 +453,29 @@ fun LoadingRing(
         val half = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
         val p = t.value
-        val morph = 0.5f + 0.5f * sin(p * 4f * PI.toFloat())
-        val exponent = 2f + 3.2f * morph
-        val stretch = 1f + 0.10f * sin(p * 2f * PI.toFloat())
-        val rx = half * 0.82f * stretch
-        val ry = half * 0.82f / stretch
+        val scaled = p * LOADING_SHAPES
+        val index = scaled.toInt().coerceAtMost(LOADING_SHAPES - 1)
+        val local = scaled - index
+        val hold = 0.30f
+        val progress = if (local < hold) 0f else SlowFastEasing.transform((local - hold) / (1f - hold))
+        val shapeA = index % LOADING_SHAPES
+        val shapeB = (index + 1) % LOADING_SHAPES
+        val base = half * 0.84f
+        val stretch = 1f + 0.09f * sin(p * 2f * PI.toFloat() * 2f)
         val path = Path()
-        val steps = 44
+        val steps = 64
         for (i in 0..steps) {
             val angle = i / steps.toFloat() * 2f * PI.toFloat()
-            val c = cos(angle)
-            val s2 = sin(angle)
-            val x = (if (c >= 0f) 1f else -1f) * abs(c).pow(2f / exponent) * rx
-            val y = (if (s2 >= 0f) 1f else -1f) * abs(s2).pow(2f / exponent) * ry
-            if (i == 0) path.moveTo(center.x + x, center.y + y) else path.lineTo(center.x + x, center.y + y)
+            val a = loadingShapePoint(shapeA, angle, base)
+            val b = loadingShapePoint(shapeB, angle, base)
+            val x = a.x + (b.x - a.x) * progress
+            val y = a.y + (b.y - a.y) * progress
+            val px = center.x + x * stretch
+            val py = center.y + y / stretch
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
         path.close()
-        rotate(p * 360f, pivot = center) {
+        rotate(p * 720f, pivot = center) {
             drawPath(path, accent)
         }
     }
@@ -635,24 +680,32 @@ fun ToggleChip(
 
 /**
  * 左滑露出「更改 / 删除」的列表项，和 Wraive 一样用 Wear M3 的 [SwipeToReveal]。
- * 左滑露出按钮，继续滑到底直接触发主操作（删除）。
+ *
+ * 删除不在这里直接执行：只把 [RevealState] 交给调用方打开确认框，
+ * 确认框关掉/确认后再由页面收回收起状态，避免滑到一半条目被移除导致动画错位。
  */
 @Composable
 fun SwipeActionRow(
     onEdit: (() -> Unit)?,
-    onDelete: () -> Unit,
+    onRequestDelete: (RevealState) -> Unit,
     modifier: Modifier = Modifier,
+    listState: TransformingLazyColumnState? = null,
     content: @Composable () -> Unit
 ) {
     val revealState = rememberRevealState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(listState?.isScrollInProgress) {
+        if (listState?.isScrollInProgress == true && revealState.currentValue != RevealValue.Covered) {
+            revealState.animateTo(RevealValue.Covered)
+        }
+    }
     SwipeToReveal(
         revealState = revealState,
         revealDirection = RevealDirection.RightToLeft,
-        onSwipePrimaryAction = onDelete,
+        onSwipePrimaryAction = { onRequestDelete(revealState) },
         primaryAction = {
             PrimaryActionButton(
-                onClick = onDelete,
+                onClick = { onRequestDelete(revealState) },
                 icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                 text = { Text("删除") },
                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -668,7 +721,7 @@ fun SwipeActionRow(
                             onEdit()
                         }
                     },
-                    icon = { Icon(Icons.Filled.Edit, contentDescription = null) }
+                    icon = { Icon(Icons.Filled.Edit, contentDescription = "更改") }
                 )
             }
         } else {
@@ -678,4 +731,38 @@ fun SwipeActionRow(
     ) {
         content()
     }
+}
+
+/** Wraive 同款确认框：Wear M3 AlertDialog，确认是红色删除图标、取消是关闭图标。 */
+@Composable
+fun ConfirmDeleteDialog(
+    visible: Boolean,
+    title: String,
+    message: String,
+    confirmLabel: String = "确认删除",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = { Text(text = message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(
+                onClick = onConfirm,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                )
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = confirmLabel)
+            }
+        },
+        dismissButton = {
+            AlertDialogDefaults.DismissButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = "取消")
+            }
+        }
+    )
 }

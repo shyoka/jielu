@@ -1,24 +1,33 @@
 package com.jielu.timetable.wear.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import com.jielu.timetable.wear.data.Adjustment
 import com.jielu.timetable.wear.data.Course
 import com.jielu.timetable.wear.data.Period
 import com.jielu.timetable.wear.data.ScheduleData
+import com.jielu.timetable.wear.data.ScheduleStore
 import com.jielu.timetable.wear.data.Term
 import com.jielu.timetable.wear.data.WearPalettes
+import java.time.LocalDate
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w192dp-h192dp-round")
@@ -60,6 +69,34 @@ class SwipeActionsTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun renderLive(route: SettingsRoute) {
+        compose.setContent {
+            JieluWearTheme(WearPalettes.clay) {
+                AppScaffold {
+                    val data by ScheduleStore.data.collectAsState()
+                    SettingsDetailScreen(
+                        route = route,
+                        data = data,
+                        notice = "",
+                        onNotice = {},
+                        onPush = {},
+                        onReplace = {},
+                        onBack = {},
+                        onExit = {}
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun freshStore(raw: String) {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        ScheduleStore.init(ctx)
+        Thread.sleep(500)
+        assertTrue(ScheduleStore.import(raw, "text"))
     }
 
     @Test
@@ -111,5 +148,56 @@ class SwipeActionsTest {
         compose.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("调试中心"))
         compose.onNodeWithText("调试中心").assertExists()
         compose.onNodeWithText("调试模式").assertDoesNotExist()
+    }
+
+    @Test
+    fun swipe_delete_shows_confirmation_and_cancel_keeps_row() {
+        render(SettingsRoute.AdjustList)
+        compose.onNodeWithText("12/25 · 放假").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithText("删除这条调整？").assertExists()
+        compose.onNodeWithContentDescription("取消").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("删除这条调整？").assertDoesNotExist()
+        compose.onNodeWithText("12/25 · 放假").assertExists()
+    }
+
+    @Test
+    fun swipe_delete_adjustment_confirms_and_removes_from_store() {
+        freshStore(
+            """
+            {"term":{"start":"2026-11-30","weeks":8},
+             "periods":[{"start":"07:55","end":"08:40"}],
+             "courses":[{"id":"c1","name":"数学","day":1,"start":"07:55","end":"08:40"}],
+             "adjustments":[{"id":"adj-1","kind":"off","from":"2026-12-25","to":"","note":"圣诞"}]}
+            """.trimIndent()
+        )
+        renderLive(SettingsRoute.AdjustList)
+        compose.onNodeWithText("12/25 · 放假").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithText("删除这条调整？").assertExists()
+        compose.onNodeWithContentDescription("确认删除").performClick()
+        compose.waitForIdle()
+        assertTrue(ScheduleStore.data.value?.adjustments.orEmpty().isEmpty())
+        compose.onNodeWithText("12/25 · 放假").assertDoesNotExist()
+    }
+
+    @Test
+    fun swipe_delete_course_confirms_and_removes_from_store() {
+        freshStore(
+            """
+            {"term":{"start":"2026-11-30","weeks":8},
+             "periods":[{"start":"07:55","end":"08:40"}],
+             "courses":[{"id":"c1","name":"数学","day":1,"start":"07:55","end":"08:40"}]}
+            """.trimIndent()
+        )
+        renderLive(SettingsRoute.CourseDay(LocalDate.parse("2026-11-30")))
+        compose.onNodeWithText("数学").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.onNodeWithText("删除这门课？").assertExists()
+        compose.onNodeWithContentDescription("确认删除").performClick()
+        compose.waitForIdle()
+        assertTrue(ScheduleStore.data.value?.courses.orEmpty().none { it.id == "c1" })
+        compose.onNodeWithText("数学").assertDoesNotExist()
     }
 }

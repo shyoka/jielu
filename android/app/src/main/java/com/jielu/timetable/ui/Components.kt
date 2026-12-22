@@ -1,6 +1,8 @@
 package com.jielu.timetable.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -13,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,12 +88,44 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private val SlowFastEasing = CubicBezierEasing(0.55f, 0.04f, 0.9f, 0.62f)
+private const val LOADING_SHAPES = 5
+
+/** 单个采样角上的形状点：0 圆、1 圆角方形（超椭圆）、2/3/4 三角 / 五边 / 六边形。 */
+private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
+    return when (shape) {
+        0 -> Offset(cos(angle) * radius * 0.94f, sin(angle) * radius * 0.94f)
+        1 -> {
+            val c = cos(angle)
+            val s = sin(angle)
+            val e = 2f / 4.6f
+            Offset(
+                (if (c >= 0f) 1f else -1f) * abs(c).pow(e) * radius,
+                (if (s >= 0f) 1f else -1f) * abs(s).pow(e) * radius
+            )
+        }
+        else -> {
+            val sides = when (shape) {
+                2 -> 3
+                3 -> 5
+                else -> 6
+            }
+            val sector = 2f * PI.toFloat() / sides
+            val start = -PI.toFloat() / 2f
+            val t = ((angle - start) % sector + sector) % sector
+            val delta = abs(t - sector / 2f)
+            val r = radius * cos(sector / 2f) / cos(delta) * 0.95f
+            Offset(cos(angle) * r, sin(angle) * r)
+        }
+    }
+}
+
 /**
  * Material 3 Expressive 风格的不规则加载指示器。
  *
- * 不是一个匀速转的圆环：轮廓在圆 → 方圆形 → 圆之间连续变形（超椭圆指数变化），
- * 同时整体旋转，两条节奏错开，所以每一下看起来都不一样。
- * 全部用 Canvas 画，没有额外的布局节点。
+ * 不再是单纯的圆 ↔ 圆角方形：圆、圆角方形、三角形、五边形、六边形轮流变形，
+ * 每个形状先停一小会儿，再用慢到快的曲线（SlowFastEasing）越变越快撞向下一个；
+ * 同时整体旋转。全部用 Canvas 画，没有额外的布局节点。
  */
 @Composable
 fun ExpressiveLoading(
@@ -98,30 +137,36 @@ fun ExpressiveLoading(
     val t by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
         label = "t"
     )
     Canvas(modifier.size(size)) {
         val half = this.size.minDimension / 2f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        // 形状：2 是正圆，5 接近圆角方形；在两个节拍之间来回变
-        val morph = 0.5f + 0.5f * sin(t * 2f * PI.toFloat() * 2f)
-        val exponent = 2f + 3.2f * morph
-        val stretch = 1f + 0.10f * sin(t * 2f * PI.toFloat())
-        val rx = half * 0.84f * stretch
-        val ry = half * 0.84f / stretch
+        val scaled = t * LOADING_SHAPES
+        val index = scaled.toInt().coerceAtMost(LOADING_SHAPES - 1)
+        val local = scaled - index
+        // 前 30% 保持当前形状，后 70% 用慢→快曲线切到下一个形状
+        val hold = 0.30f
+        val progress = if (local < hold) 0f else SlowFastEasing.transform((local - hold) / (1f - hold))
+        val shapeA = index % LOADING_SHAPES
+        val shapeB = (index + 1) % LOADING_SHAPES
+        val base = half * 0.84f
+        val stretch = 1f + 0.09f * sin(t * 2f * PI.toFloat() * 2f)
         val path = Path()
-        val steps = 56
+        val steps = 72
         for (i in 0..steps) {
             val angle = i / steps.toFloat() * 2f * PI.toFloat()
-            val c = cos(angle)
-            val s = sin(angle)
-            val x = (if (c >= 0f) 1f else -1f) * abs(c).pow(2f / exponent) * rx
-            val y = (if (s >= 0f) 1f else -1f) * abs(s).pow(2f / exponent) * ry
-            if (i == 0) path.moveTo(center.x + x, center.y + y) else path.lineTo(center.x + x, center.y + y)
+            val a = loadingShapePoint(shapeA, angle, base)
+            val b = loadingShapePoint(shapeB, angle, base)
+            val x = a.x + (b.x - a.x) * progress
+            val y = a.y + (b.y - a.y) * progress
+            val px = center.x + x * stretch
+            val py = center.y + y / stretch
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
         path.close()
-        rotate(t * 360f, pivot = center) {
+        rotate(t * 720f, pivot = center) {
             drawPath(path, color)
         }
     }
@@ -481,92 +526,97 @@ fun WavyDivider(
     }
 }
 
+/** Typecho 主题里的 MD3E 曲线：空间变化带一点回弹，颜色/状态变化干脆。 */
+private val M3ESpatial = CubicBezierEasing(0.34f, 1.32f, 0.64f, 1f)
+private val M3ESwipeSettle = tween<Float>(durationMillis = 430, easing = M3ESpatial)
+
 /**
- * 手机端列表行的左滑操作：向左滑露出「更改 / 删除」两个按钮。
- * 内容本身照常点击，滑开后点操作按钮会自动收回。
+ * 手机端列表行的左滑操作，按 Material3Expressive--Typecho 的语言重做：
+ * 向左滑露出两颗药丸按钮（tonal 更改 / error 删除），松手用带回弹的 M3E 空间曲线收尾；
+ * 拖动过程中内容圆角从 22dp 收到 15dp、轻微缩小；点删除先弹 MD3E 圆角确认框。
  */
 @Composable
 fun SwipeRevealRow(
     onEdit: (() -> Unit)?,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    deleteTitle: String = "删除这一项？",
+    deleteMessage: String = "删除后无法恢复。",
     content: @Composable () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
-    val buttonWidth = 70.dp
-    val actionsWidth = if (onEdit != null) buttonWidth * 2 else buttonWidth
+    var confirm by remember { mutableStateOf(false) }
+    val buttonWidth = 64.dp
+    val gap = 6.dp
+    val actionsWidth = if (onEdit != null) buttonWidth * 2 + gap + 4.dp else buttonWidth + 4.dp
     val actionsPx = with(LocalDensity.current) { actionsWidth.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(scheme.surfaceContainerHigh)
     ) {
         Row(
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier
+                .matchParentSize()
+                .padding(end = 4.dp, top = 4.dp, bottom = 4.dp)
+                .graphicsLayer {
+                    val reveal = (-offset.value / actionsPx).coerceIn(0f, 1f)
+                    alpha = reveal
+                    translationX = (1f - reveal) * 8.dp.toPx()
+                },
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onEdit != null) {
-                Column(
-                    modifier = Modifier
-                        .width(buttonWidth)
-                        .fillMaxHeight()
-                        .background(scheme.secondaryContainer)
-                        .clickable {
-                            scope.launch { offset.snapTo(0f) }
-                            onEdit()
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                M3ESwipeAction(
+                    label = "更改",
+                    icon = Icons.Filled.Edit,
+                    containerColor = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
+                    width = buttonWidth
                 ) {
-                    Icon(
-                        Icons.Filled.Edit,
-                        contentDescription = null,
-                        tint = scheme.onSecondaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text("更改", color = scheme.onSecondaryContainer, fontSize = 11.sp)
+                    scope.launch { offset.animateTo(0f, M3ESwipeSettle) }
+                    onEdit()
                 }
+                Spacer(Modifier.width(gap))
             }
-            Column(
-                modifier = Modifier
-                    .width(buttonWidth)
-                    .fillMaxHeight()
-                    .background(scheme.errorContainer)
-                    .clickable {
-                        scope.launch { offset.snapTo(0f) }
-                        onDelete()
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            M3ESwipeAction(
+                label = "删除",
+                icon = Icons.Filled.Delete,
+                containerColor = scheme.errorContainer,
+                contentColor = scheme.onErrorContainer,
+                width = buttonWidth
             ) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = null,
-                    tint = scheme.onErrorContainer,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.height(2.dp))
-                Text("删除", color = scheme.onErrorContainer, fontSize = 11.sp)
+                scope.launch { offset.animateTo(0f, M3ESwipeSettle) }
+                confirm = true
             }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = offset.value }
+                .graphicsLayer {
+                    translationX = offset.value
+                    val reveal = (-offset.value / actionsPx).coerceIn(0f, 1f)
+                    // Typecho 的 Expressive 按钮：按下/拖动时圆角收紧并略微缩小
+                    shape = RoundedCornerShape(22.dp - 7.dp * reveal)
+                    clip = true
+                    scaleX = 1f - 0.025f * reveal
+                    scaleY = 1f - 0.025f * reveal
+                }
                 .background(scheme.surfaceContainerLow)
                 .pointerInput(actionsPx) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             scope.launch {
-                                offset.animateTo(if (offset.value < -actionsPx * 0.35f) -actionsPx else 0f)
+                                val open = offset.value < -actionsPx * 0.36f
+                                offset.animateTo(if (open) -actionsPx else 0f, M3ESwipeSettle)
                             }
                         },
-                        onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                        onDragCancel = { scope.launch { offset.animateTo(0f, M3ESwipeSettle) } },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -578,5 +628,104 @@ fun SwipeRevealRow(
         ) {
             content()
         }
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = scheme.surfaceContainerHigh,
+            titleContentColor = scheme.onSurface,
+            textContentColor = scheme.onSurfaceVariant,
+            title = { Text(deleteTitle, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column {
+                    WavyDivider(
+                        modifier = Modifier.width(44.dp),
+                        color = scheme.primary.copy(alpha = 0.65f),
+                        amplitude = 1.6.dp,
+                        wavelength = 9.dp,
+                        strokeWidth = 1.8.dp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(deleteMessage, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirm = false
+                        onDelete()
+                    },
+                    shape = RoundedCornerShape(22.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = scheme.error,
+                        contentColor = scheme.onError
+                    )
+                ) { Text("确认删除", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { confirm = false },
+                    shape = RoundedCornerShape(22.dp)
+                ) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun M3ESwipeAction(
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    width: Dp,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(200, easing = M3ESpatial),
+        label = "swipe-action-scale"
+    )
+    val radius by animateDpAsState(
+        targetValue = if (pressed) 12.dp else 22.dp,
+        animationSpec = tween(240, easing = M3ESpatial),
+        label = "swipe-action-radius"
+    )
+    Column(
+        modifier = Modifier
+            .width(width)
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(radius))
+            .background(containerColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }

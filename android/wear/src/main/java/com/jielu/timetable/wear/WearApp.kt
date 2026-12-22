@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +60,7 @@ import com.jielu.timetable.wear.ui.CalendarScreen
 import com.jielu.timetable.wear.ui.CourseDetailScreen
 import com.jielu.timetable.wear.ui.JieluColors
 import com.jielu.timetable.wear.ui.JieluWearTheme
+import com.jielu.timetable.wear.ui.LoadingBlock
 import com.jielu.timetable.wear.ui.LocalFisheye
 import com.jielu.timetable.wear.ui.WearOnboarding
 import com.jielu.timetable.wear.ui.NowScreen
@@ -71,6 +73,8 @@ import com.jielu.timetable.wear.ui.WeekScreen
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
 
 private const val PAGE_COUNT = 4
@@ -127,11 +131,25 @@ private fun WearMain() {
     // 画面出来、且没有正在滑动时，再把邻居页预组合上，后续翻页依旧跟手。
     var prefetch by remember { mutableStateOf(0) }
     val warmupAll = settings.warmupAll
+    // 记录四个主页面是否都已经组合过，用来判断「一次性渲染全部页面」何时完成
+    val composedPages = remember {
+        mutableStateListOf<Boolean>().apply { repeat(PAGE_COUNT) { add(false) } }
+    }
+    var warming by remember { mutableStateOf(settings.warmupAll) }
     LaunchedEffect(warmupAll) {
         if (warmupAll) {
-            // 实验性：进入时把四个主页面一起渲染，试试能否减轻尚未 AOT 编译时的卡顿
+            // 实验性：进入时把四个主页面一起渲染，期间用加载动画盖住，全部组合完再露出
+            warming = true
             prefetch = PAGE_COUNT - 1
+            withTimeoutOrNull(2500) {
+                snapshotFlow { composedPages.count { it } }.first { it >= PAGE_COUNT }
+            }
+            // 再让出几帧，保证页面都已经完成测量与绘制
+            withFrameNanos { }
+            withFrameNanos { }
+            warming = false
         } else {
+            warming = false
             prefetch = 0
             delay(1200)
             while (pagerState.isScrollInProgress) delay(120)
@@ -169,6 +187,7 @@ private fun WearMain() {
                     key = { index -> index },
                     rotaryScrollableBehavior = null
                 ) { page ->
+                    LaunchedEffect(page) { composedPages[page] = true }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -268,6 +287,25 @@ private fun WearMain() {
                             course = screen.course,
                             onBack = back
                         )
+                    }
+                }
+
+                // 实验性：预热所有页面期间用加载动画盖在上面，阻止误触
+                if (warmupAll && warming) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(JieluColors.Background)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent().changes.forEach { it.consume() }
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LoadingBlock("正在预热所有页面…")
                     }
                 }
             }
