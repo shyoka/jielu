@@ -3,7 +3,13 @@ package com.jielu.timetable.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,10 +44,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -125,9 +134,21 @@ fun SettingsScreen(
                     ) {
                         Palettes.all.forEach { palette ->
                             val active = !prefs.dynamicColor && palette.key == prefs.palette
+                            // Typecho 的选中色板：放大 1.06 并轻轻转 10°
+                            val stamp by animateFloatAsState(
+                                targetValue = if (active) 1f else 0f,
+                                animationSpec = tween(480, easing = M3ESpatial),
+                                label = "palette-stamp"
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
+                                    .graphicsLayer {
+                                        rotationZ = 10f * stamp
+                                        val scale = 1f + 0.06f * stamp
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
                                     // MD3E 有机形状：色块用九瓣曲奇轮廓，不再是正圆
                                     .clip(OrganicShapes.cookie9)
                                     .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
@@ -155,10 +176,24 @@ fun SettingsScreen(
                     ) {
                         listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
                             val active = prefs.theme == key
+                            val activeScale by animateFloatAsState(
+                                targetValue = if (active) 1.03f else 1f,
+                                animationSpec = tween(320, easing = M3ESpatial),
+                                label = "theme-btn"
+                            )
+                            val bg by animateColorAsState(
+                                targetValue = if (active) scheme.secondaryContainer else Color.Transparent,
+                                animationSpec = tween(160, easing = M3EEffects),
+                                label = "theme-bg"
+                            )
                             Box(
                                 modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = activeScale
+                                        scaleY = activeScale
+                                    }
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (active) scheme.secondaryContainer else Color.Transparent)
+                                    .background(bg)
                                     .clickable {
                                         AppPrefs.setTheme(key)
                                         onToast(
@@ -192,11 +227,25 @@ fun SettingsScreen(
                     ) {
                         RingStyles.all.forEach { (key, label) ->
                             val active = prefs.ringStyle == key
+                            val activeScale by animateFloatAsState(
+                                targetValue = if (active) 1.03f else 1f,
+                                animationSpec = tween(320, easing = M3ESpatial),
+                                label = "ring-btn"
+                            )
+                            val bg by animateColorAsState(
+                                targetValue = if (active) scheme.secondaryContainer else Color.Transparent,
+                                animationSpec = tween(160, easing = M3EEffects),
+                                label = "ring-bg"
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .graphicsLayer {
+                                        scaleX = activeScale
+                                        scaleY = activeScale
+                                    }
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (active) scheme.secondaryContainer else Color.Transparent)
+                                    .background(bg)
                                     .clickable {
                                         AppPrefs.setRingStyle(key)
                                         onToast("进度条已切换为「$label」")
@@ -384,16 +433,38 @@ private fun SettingRow(
     onClick: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // Typecho 的图标按钮：按下缩到 0.88 并轻轻歪一下，松手用空间弹簧弹回
+    val iconScale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = tween(160, easing = M3ESpatial),
+        label = "setting-icon-scale"
+    )
+    val iconTilt by animateFloatAsState(
+        targetValue = if (pressed) 8f else 0f,
+        animationSpec = tween(320, easing = M3ESpatial),
+        label = "setting-icon-tilt"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(36.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    rotationZ = iconTilt
+                }
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center

@@ -1,6 +1,13 @@
 package com.jielu.timetable.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,29 +132,44 @@ fun JieluApp() {
         } else {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().systemBarsPadding()) {
-                when (page) {
-                    0 -> TodayScreen(
-                        data = data,
-                        date = selected,
-                        onPickDate = { selected = it },
-                        onOpenCourse = { course, _ -> sheet = SheetHost.CourseDetail(course, selected) },
-                        onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
-                        ringStyle = prefs.ringStyle,
-                        hideFinished = prefs.hideFinished
-                    )
-                    1 -> CalendarScreen(
-                        data = data,
-                        selected = selected,
-                        onSelect = { selected = it },
-                        onOpenCourse = { sheet = SheetHost.CourseDetail(it, selected) },
-                        onAdd = { sheet = SheetHost.CourseEdit(null, selected) }
-                    )
-                    else -> SettingsScreen(
-                        data = data,
-                        prefs = prefs,
-                        onOpen = { sheet = it },
-                        onToast = { toast = it }
-                    )
+                // Typecho M3E 的页面切换：不做平移，新页从 0.96× 淡入放大、
+                // 旧页快速淡出（320ms 空间弹簧 + 140ms 淡出）
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = {
+                        (
+                            fadeIn(tween(220, easing = M3EEffects)) + scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = tween(320, easing = M3ESpatial)
+                            )
+                            ).togetherWith(fadeOut(tween(140, easing = M3EEffects)))
+                    },
+                    label = "phone-page"
+                ) { target ->
+                    when (target) {
+                        0 -> TodayScreen(
+                            data = data,
+                            date = selected,
+                            onPickDate = { selected = it },
+                            onOpenCourse = { course, _ -> sheet = SheetHost.CourseDetail(course, selected) },
+                            onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
+                            ringStyle = prefs.ringStyle,
+                            hideFinished = prefs.hideFinished
+                        )
+                        1 -> CalendarScreen(
+                            data = data,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            onOpenCourse = { sheet = SheetHost.CourseDetail(it, selected) },
+                            onAdd = { sheet = SheetHost.CourseEdit(null, selected) }
+                        )
+                        else -> SettingsScreen(
+                            data = data,
+                            prefs = prefs,
+                            onOpen = { sheet = it },
+                            onToast = { toast = it }
+                        )
+                    }
                 }
             }
 
@@ -396,9 +419,21 @@ private fun weekStrip(
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))
+                // Typecho 日期戳：选中时曲奇形状 rotate(10deg) scale(1.08)，480ms 空间弹簧
+                val stamp by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = tween(480, easing = M3ESpatial),
+                    label = "week-stamp"
+                )
                 Box(
                     modifier = Modifier
                         .size(34.dp)
+                        .graphicsLayer {
+                            rotationZ = 10f * stamp
+                            val scale = 1f + 0.08f * stamp
+                            scaleX = scale
+                            scaleY = scale
+                        }
                         .clip(OrganicShapes.cookie9)
                         .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                         .then(

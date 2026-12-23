@@ -1,6 +1,7 @@
 package com.jielu.timetable.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
@@ -465,11 +466,21 @@ fun NavCapsule(
         Row(modifier = Modifier.fillMaxSize()) {
             items.forEachIndexed { index, item ->
                 val active = fraction.value.roundToInt() == index
-                val tint = if (active) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                val tint by animateColorAsState(
+                    targetValue = if (active) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(160, easing = M3EEffects),
+                    label = "nav-tint"
+                )
+                // Typecho 选中态：图标 rotate(24deg) scale(1.08)，480ms 空间弹簧
+                val selected by animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = tween(480, easing = M3ESpatial),
+                    label = "nav-icon"
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -488,7 +499,19 @@ fun NavCapsule(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    Icon(
+                        item.icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer {
+                                rotationZ = 24f * selected
+                                val scale = 1f + 0.08f * selected
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    )
                     Text(
                         text = item.label,
                         fontSize = 11.sp,
@@ -574,7 +597,9 @@ fun WavyDivider(
 }
 
 /** Typecho 主题里的 MD3E 曲线：空间变化带一点回弹，颜色/状态变化干脆。 */
-private val M3ESpatial = CubicBezierEasing(0.34f, 1.32f, 0.64f, 1f)
+/** Typecho 主题里的 M3E 空间弹簧：0.34, 1.32, 0.64, 1；颜色/状态用 effects 曲线。 */
+internal val M3ESpatial = CubicBezierEasing(0.34f, 1.32f, 0.64f, 1f)
+internal val M3EEffects = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val M3ESwipeSettle = tween<Float>(durationMillis = 430, easing = M3ESpatial)
 
 /**

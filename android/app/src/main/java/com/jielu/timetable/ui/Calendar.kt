@@ -1,5 +1,7 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -155,9 +158,21 @@ fun CalendarScreen(
                                     .height(46.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                // Typecho 日期戳：选中时 rotate(10deg) scale(1.07)
+                                val stamp by animateFloatAsState(
+                                    targetValue = if (isSelected) 1f else 0f,
+                                    animationSpec = tween(480, easing = M3ESpatial),
+                                    label = "cal-stamp"
+                                )
                                 Column(
                                     modifier = Modifier
                                         .size(44.dp)
+                                        .graphicsLayer {
+                                            rotationZ = 10f * stamp
+                                            val s = 1f + 0.07f * stamp
+                                            scaleX = s
+                                            scaleY = s
+                                        }
                                         // MD3E 的曲奇日期戳：今天与选中日不再用正圆
                                         .clip(OrganicShapes.cookie9)
                                         .then(

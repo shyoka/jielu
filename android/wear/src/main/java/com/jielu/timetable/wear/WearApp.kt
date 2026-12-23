@@ -171,14 +171,9 @@ private fun WearMain() {
                 ) {
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // 二级页压上来时整块 Pager 退到后面，形成层次
-                            val scale = 1f - 0.10f * layerProgress.value
-                            scaleX = scale
-                            scaleY = scale
-                        },
+                    // 二级页上来时背景保持原样（Wraive 的导航背景不缩放），
+                    // 前景页自己用 0.75→1 的缩放淡入叠在上面
+                    modifier = Modifier.fillMaxSize(),
                     // 预组合相邻页：滑动第一帧就有现成的树；key 固定，来回滑动不会
                     // 反复销毁重建整页的滚动状态。首帧先取 0，见上面的 prefetch。
                     beyondViewportPageCount = prefetch,
