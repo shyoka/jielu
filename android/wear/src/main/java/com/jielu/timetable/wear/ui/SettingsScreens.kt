@@ -2156,6 +2156,11 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
     fun refreshDownloadReadable() {
         downloadReadable = canListDir(downloadDir)
     }
+    // SAF 目录授权浏览器（不需要任何存储权限；系统选择器按 MIME 过滤选不了 JSON 时走这里）
+    var treeUri by remember { mutableStateOf(savedImportTree(context)) }
+    var safBrowsing by remember { mutableStateOf(false) }
+    // 空 = 树根；非空 = 深入子目录的 (documentId, 显示名) 栈
+    var safPath by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
     // 读文件、解析都在后台；界面只转一个圈
     val runImport: (suspend () -> String?) -> Unit = { read ->
@@ -2208,6 +2213,33 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
             putExtra(Intent.EXTRA_LOCAL_ONLY, true)
         }
         runCatching { downloadPicker.launch(intent) }.isSuccess
+    }
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            treeUri = uri
+            saveImportTree(context, uri)
+            safPath = emptyList()
+            safBrowsing = true
+            error = ""
+        }
+    }
+    val launchTreePicker: () -> Unit = {
+        // 有些系统能带初始目录定位到 Download，没有也不影响用户自己点 Download
+        val initial = runCatching {
+            DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:Download"
+            )
+        }.getOrNull()
+        if (runCatching { treePicker.launch(initial) }.isFailure) {
+            error = "这台手表没有目录授权页，试试应用文件夹或把文件放进去"
+        }
     }
     // 不授权时的统一入口：能直接读 Download 就进应用内浏览；读不了就让系统选择器定位到 Download；
     // 两者都不行才退回普通选择器（同样不用授权，只是要用户自己找文件）。
@@ -2290,7 +2322,7 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val children = dir.listFiles()
-                    ?: error(if (dir.canRead()) "这个目录是空的" else "没有权限读取这个目录")
+                    ?: error("读不了这个目录，需要文件访问权限或目录授权")
                 children.asSequence()
                     .filter { !it.name.startsWith(".") }
                     .filter { it.isDirectory || (it.isFile && it.length() in 1..MAX_IMPORT_BYTES) }
@@ -2312,13 +2344,155 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         }
     }
     BackHandler(enabled = browserDir != null) { goUp() }
+    val safTree = treeUri
+    val safParentId = safPath.lastOrNull()?.first
+        ?: safTree?.let { DocumentsContract.getTreeDocumentId(it) }
+    val safListing by produceState<Pair<List<SafEntry>, String?>>(
+        initialValue = emptyList<SafEntry>() to null,
+        safBrowsing, safTree, safParentId
+    ) {
+        val tree = safTree ?: return@produceState
+        val parent = safParentId ?: return@produceState
+        if (!safBrowsing) return@produceState
+        value = withContext(Dispatchers.IO) {
+            listSafDir(context, tree, parent).fold(
+                onSuccess = { it to null },
+                onFailure = { emptyList<SafEntry>() to "目录读不了，重新选一次 Download 目录" }
+            )
+        }
+    }
+    val safGoUp: () -> Unit = {
+        if (safPath.isNotEmpty()) {
+            safPath = safPath.dropLast(1)
+        } else {
+            safBrowsing = false
+        }
+        error = ""
+    }
+    BackHandler(enabled = browserDir == null && safBrowsing) { safGoUp() }
 
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
-        if (browserDir == null) {
+        if (safBrowsing) {
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = safPath.lastOrNull()?.second ?: "Download",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "已授权目录 · 点 JSON 直接导入",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            if (error.isNotBlank()) {
+                item {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            if (busy) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) { LoadingRing() }
+                }
+            }
+            if (safPath.isNotEmpty()) {
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("上一级") },
+                        onClick = safGoUp,
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
+            }
+            val (entries, safError) = safListing
+            if (safError != null) {
+                item {
+                    Text(
+                        text = safError,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("重新选择目录") },
+                        secondaryLabel = { Text("重新授权 Download 或任意目录") },
+                        onClick = launchTreePicker,
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
+            } else if (entries.isEmpty()) {
+                item {
+                    Text(
+                        text = "这个目录里没有可选的课表文件",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                entries.forEach { entry ->
+                    item(key = entry.id) {
+                        Chip(
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    text = entry.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            secondaryLabel = {
+                                Text(if (entry.isDir) "文件夹" else fileSizeLabel(entry.size))
+                            },
+                            enabled = !busy,
+                            onClick = {
+                                if (entry.isDir) {
+                                    safPath = safPath + (entry.id to entry.name)
+                                    error = ""
+                                } else {
+                                    val tree = safTree
+                                    if (tree != null) {
+                                        runImport { readSafText(context, tree, entry.id) }
+                                    }
+                                }
+                            },
+                            colors = if (entry.isDir) {
+                                ChipDefaults.secondaryChipColors()
+                            } else {
+                                ChipDefaults.primaryChipColors()
+                            }
+                        )
+                    }
+                }
+            }
+            item { BackChip("返回", safGoUp) }
+        } else if (browserDir == null) {
             item {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -2368,6 +2542,31 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                     enabled = !busy,
                     onClick = { openDownloadOrPicker() },
                     colors = ChipDefaults.primaryChipColors()
+                )
+            }
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("选择 Download 目录（免存储权限）") },
+                    secondaryLabel = {
+                        Text(
+                            if (treeUri != null) {
+                                "已授权 · 直接列目录挑 JSON"
+                            } else {
+                                "系统选择器选不了 JSON 时用这个，选一次永久记住"
+                            }
+                        )
+                    },
+                    enabled = !busy,
+                    onClick = {
+                        if (treeUri != null) {
+                            safPath = emptyList()
+                            safBrowsing = true
+                            error = ""
+                        } else {
+                            launchTreePicker()
+                        }
+                    }
                 )
             }
             item {
@@ -2448,7 +2647,7 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
             } else if (list.isEmpty()) {
                 item {
                     Text(
-                        text = "这里还没有文件",
+                        text = "应用文件夹里还没有文件，可以放 JSON 到这里或改用上面的 Download / 目录授权",
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted,
                         textAlign = TextAlign.Center,
@@ -2548,6 +2747,15 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                         colors = ChipDefaults.secondaryChipColors()
                     )
                 }
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("选择 Download 目录（免存储权限）") },
+                        secondaryLabel = { Text("用系统目录授权直接读里面的 JSON") },
+                        onClick = launchTreePicker,
+                        colors = ChipDefaults.secondaryChipColors()
+                    )
+                }
             } else if (children.isEmpty()) {
                 item {
                     Text(
@@ -2595,9 +2803,75 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
     }
 }
 
-/** 目录能不能列出来（不抛异常、不是 null）。 */
+/** 目录能不能真正列出文件；空目录或受分区存储限制只返回空列表时都按「不可读」处理。 */
 private fun canListDir(dir: File): Boolean =
-    runCatching { dir.isDirectory && dir.listFiles() != null }.getOrDefault(false)
+    runCatching { dir.isDirectory && dir.canRead() && !dir.listFiles().isNullOrEmpty() }.getOrDefault(false)
+
+/** SAF 目录授权（选一次 Download 目录，之后免存储权限也能直接读里面的 JSON）。 */
+private const val IMPORT_TREE_PREF = "local.importTree"
+private const val IMPORT_PREFS = "jielu.wear"
+
+private fun savedImportTree(context: Context): Uri? {
+    val raw = context.getSharedPreferences(IMPORT_PREFS, Context.MODE_PRIVATE)
+        .getString(IMPORT_TREE_PREF, null) ?: return null
+    val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+    val granted = runCatching {
+        context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+    }.getOrDefault(false)
+    return if (granted) uri else null
+}
+
+private fun saveImportTree(context: Context, uri: Uri) {
+    context.getSharedPreferences(IMPORT_PREFS, Context.MODE_PRIVATE).edit()
+        .putString(IMPORT_TREE_PREF, uri.toString())
+        .apply()
+}
+
+private data class SafEntry(val id: String, val name: String, val isDir: Boolean, val size: Long)
+
+/** 列出 SAF 目录授权树里的子项：认所有文件（不按 MIME 过滤），JSON 也能直接点。 */
+private fun listSafDir(context: Context, tree: Uri, parentId: String): Result<List<SafEntry>> =
+    runCatching {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+        val out = mutableListOf<SafEntry>()
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0) ?: continue
+                val name = cursor.getString(1) ?: continue
+                if (name.startsWith(".")) continue
+                val mime = cursor.getString(2) ?: ""
+                val size = if (cursor.isNull(3)) 0L else cursor.getLong(3)
+                val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                if (isDir || size in 1..MAX_IMPORT_BYTES) {
+                    out += SafEntry(id, name, isDir, size)
+                }
+            }
+        }
+        out.sortedWith(compareBy<SafEntry> { !it.isDir }.thenBy { it.name.lowercase() }).take(150)
+    }
+
+private fun readSafText(context: Context, tree: Uri, docId: String): String? = runCatching {
+    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_IMPORT_BYTES) return@runCatching null
+            out.write(buffer, 0, read)
+        }
+        out.toString("UTF-8")
+    }
+}.getOrNull()
 
 /** 是否已经能浏览公共存储（Android 11+ 看「所有文件访问」，更早的系统看读存储权限）。 */
 private fun hasStorageAccess(context: Context): Boolean =

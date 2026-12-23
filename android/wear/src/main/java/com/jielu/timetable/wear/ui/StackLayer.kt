@@ -346,8 +346,9 @@ fun <T : Any> StackLayer(
 
 /* Wraive（Wear 导航 SwipeDismissableNavHost）的转场参数 */
 private val EnterEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
-private val EnterSpec = tween<Float>(durationMillis = 400, easing = LinearEasing)
-private val SwipeSpec = tween<Float>(durationMillis = 200, easing = LinearOutSlowInEasing)
+// 比 Wraive 的 400ms 再快一些（约 0.55×）：二级页点到即到，不再有拖沓感
+private val EnterSpec = tween<Float>(durationMillis = 220, easing = LinearEasing)
+private val SwipeSpec = tween<Float>(durationMillis = 140, easing = LinearOutSlowInEasing)
 private const val SHRINK_SCALE = 0.7f
 private const val ContentScrimMaxAlpha = 0.3f
 private const val BackgroundScrimAlpha = 0.5f
