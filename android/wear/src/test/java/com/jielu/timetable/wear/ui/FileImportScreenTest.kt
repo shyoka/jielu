@@ -37,6 +37,8 @@ class FileImportScreenTest {
             }
         }
         compose.waitForIdle()
+        compose.onNodeWithText("打开 Download 文件夹").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("打开文件选择器"))
         compose.onNodeWithText("打开文件选择器").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("授权并浏览手表文件"))
         compose.onNodeWithText("授权并浏览手表文件").assertExists()

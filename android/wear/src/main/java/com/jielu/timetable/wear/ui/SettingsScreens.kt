@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -2146,6 +2147,15 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
     var storageGranted by remember { mutableStateOf(hasStorageAccess(context)) }
     // null = 导入主页；非 null = 正在浏览手表存储里的这个目录
     var browserDir by remember { mutableStateOf<File?>(null) }
+    val rootDir = remember {
+        runCatching { Environment.getExternalStorageDirectory() }.getOrNull() ?: File("/storage/emulated/0")
+    }
+    val downloadDir = remember(rootDir) { File(rootDir, Environment.DIRECTORY_DOWNLOADS) }
+    // 没拿到「所有文件访问」时，很多表仍允许直接读公共 Download（Android 10 及以下走旧存储模型）
+    var downloadReadable by remember { mutableStateOf(canListDir(downloadDir)) }
+    fun refreshDownloadReadable() {
+        downloadReadable = canListDir(downloadDir)
+    }
 
     // 读文件、解析都在后台；界面只转一个圈
     val runImport: (suspend () -> String?) -> Unit = { read ->
@@ -2177,17 +2187,74 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         runImport { readUriText(context, uri) }
     }
+    // 系统选择器直接定位到 Download：SAF 不需要给应用任何存储权限，用户自己点文件即可
+    val downloadPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (uri != null) runImport { readUriText(context, uri) }
+    }
+    val openPickerAtDownload: () -> Boolean = {
+        val docUri = DocumentsContract.buildDocumentUri(
+            "com.android.externalstorage.documents",
+            "primary:Download"
+        )
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json", "text/plain", "application/octet-stream", "*/*")
+            )
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, docUri)
+            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+        runCatching { downloadPicker.launch(intent) }.isSuccess
+    }
+    // 不授权时的统一入口：能直接读 Download 就进应用内浏览；读不了就让系统选择器定位到 Download；
+    // 两者都不行才退回普通选择器（同样不用授权，只是要用户自己找文件）。
+    val openDownloadOrPicker: () -> Boolean = {
+        refreshDownloadReadable()
+        if (downloadReadable) {
+            error = ""
+            browserDir = downloadDir
+            true
+        } else if (openPickerAtDownload()) {
+            error = ""
+            true
+        } else {
+            val fallback = runCatching {
+                picker.launch(
+                    arrayOf(
+                        "application/json",
+                        "text/plain",
+                        "application/octet-stream",
+                        "*/*"
+                    )
+                )
+            }.isSuccess || runCatching { compatPicker.launch("*/*") }.isSuccess
+            if (!fallback) {
+                error = "系统选择器用不了，把文件放到应用文件夹再导入"
+            }
+            fallback
+        }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         storageGranted = granted
-        if (granted) {
-            browserDir = Environment.getExternalStorageDirectory()
-        } else {
-            error = "需要文件读取权限才能浏览手表里的文件"
+        refreshDownloadReadable()
+        when {
+            granted -> browserDir = rootDir
+            downloadReadable -> browserDir = downloadDir
+            // 系统不给权限就按用户要求直接去 Download（定位系统选择器或直接读目录）
+            else -> openDownloadOrPicker()
         }
     }
     val storageSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         storageGranted = hasStorageAccess(context)
-        if (storageGranted) browserDir = Environment.getExternalStorageDirectory()
+        refreshDownloadReadable()
+        when {
+            storageGranted -> browserDir = rootDir
+            downloadReadable -> browserDir = downloadDir
+            else -> openDownloadOrPicker()
+        }
     }
     val requestStorageAccess: () -> Unit = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -2200,7 +2267,8 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
             val opened = runCatching { storageSettings.launch(appPage) }.isSuccess ||
                 runCatching { storageSettings.launch(allPage) }.isSuccess
             if (!opened) {
-                error = "这台手表没有文件授权页，把文件放到应用文件夹再导入"
+                // 系统没有授权页（或不给权限）：不卡在这里，直接走 Download
+                openDownloadOrPicker()
             }
         } else {
             permission.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -2212,9 +2280,6 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         value = withContext(Dispatchers.IO) { localImportCandidates(context) }
     }
 
-    val rootDir = remember {
-        runCatching { Environment.getExternalStorageDirectory() }.getOrNull() ?: File("/storage/emulated/0")
-    }
     val currentDir = browserDir
     // 浏览外部存储：列当前目录（目录优先，其次按名字排；目录里东西太多只取前 150 个）
     val listing by produceState<Pair<List<File>, String?>>(
@@ -2286,6 +2351,24 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                         contentAlignment = Alignment.Center
                     ) { LoadingRing() }
                 }
+            }
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("打开 Download 文件夹") },
+                    secondaryLabel = {
+                        Text(
+                            if (downloadReadable) {
+                                "直接浏览下载目录里的课表"
+                            } else {
+                                "不用授权 · 在系统选择器里定位到 Download"
+                            }
+                        )
+                    },
+                    enabled = !busy,
+                    onClick = { openDownloadOrPicker() },
+                    colors = ChipDefaults.primaryChipColors()
+                )
             }
             item {
                 Chip(
@@ -2511,6 +2594,10 @@ private fun FileImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         }
     }
 }
+
+/** 目录能不能列出来（不抛异常、不是 null）。 */
+private fun canListDir(dir: File): Boolean =
+    runCatching { dir.isDirectory && dir.listFiles() != null }.getOrDefault(false)
 
 /** 是否已经能浏览公共存储（Android 11+ 看「所有文件访问」，更早的系统看读存储权限）。 */
 private fun hasStorageAccess(context: Context): Boolean =
