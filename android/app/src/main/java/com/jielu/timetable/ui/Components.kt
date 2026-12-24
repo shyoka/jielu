@@ -13,6 +13,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -422,23 +424,21 @@ fun NavCapsule(
                         val itemW = itemWidth()
                         val target = ((offset.x - itemW / 2f) / itemW).coerceIn(0f, count - 1f)
                         scope.launch { fraction.snapTo(target) }
-                        val nearest = target.roundToInt().coerceIn(0, count - 1)
-                        if (nearest != currentPage) onPage(nearest)
+                        // 拖动期间只移动指示胶囊，不切换页面
                     },
                     onDragEnd = {
                         val target = fraction.value.roundToInt().coerceIn(0, count - 1)
+                        dragging = false
                         scope.launch {
                             fraction.animateTo(target.toFloat(), spring(dampingRatio = 0.85f, stiffness = 380f))
-                            dragging = false
-                            if (target != currentPage) onPage(target)
                         }
+                        // 松手那一刻才切页面
+                        if (target != currentPage) onPage(target)
                     },
                     onDragCancel = {
-                        val target = fraction.value.roundToInt().coerceIn(0, count - 1)
+                        dragging = false
                         scope.launch {
-                            fraction.animateTo(target.toFloat(), spring(dampingRatio = 0.85f, stiffness = 380f))
-                            dragging = false
-                            if (target != currentPage) onPage(target)
+                            fraction.animateTo(currentPage.toFloat(), spring(dampingRatio = 0.85f, stiffness = 380f))
                         }
                     }
                 ) { change, dragAmount ->
@@ -447,8 +447,6 @@ fun NavCapsule(
                     scope.launch {
                         fraction.snapTo((fraction.value + dragAmount / itemW).coerceIn(0f, count - 1f))
                     }
-                    val nearest = fraction.value.roundToInt().coerceIn(0, count - 1)
-                    if (nearest != currentPage) onPage(nearest)
                 }
             }
     ) {
@@ -475,11 +473,11 @@ fun NavCapsule(
                     animationSpec = tween(160, easing = M3EEffects),
                     label = "nav-tint"
                 )
-                // Typecho 选中态：图标 rotate(24deg) scale(1.08)，480ms 空间弹簧
-                val selected by animateFloatAsState(
+                // 选中态：图标外圈描边淡入并轻微放大（不再倾斜旋转）
+                val ring by animateFloatAsState(
                     targetValue = if (active) 1f else 0f,
-                    animationSpec = tween(480, easing = M3ESpatial),
-                    label = "nav-icon"
+                    animationSpec = tween(320, easing = M3ESpatial),
+                    label = "nav-ring"
                 )
                 Column(
                     modifier = Modifier
@@ -499,19 +497,34 @@ fun NavCapsule(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        item.icon,
-                        contentDescription = null,
-                        tint = tint,
+                    Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(26.dp)
                             .graphicsLayer {
-                                rotationZ = 24f * selected
-                                val scale = 1f + 0.08f * selected
+                                val scale = 1f + 0.08f * ring
                                 scaleX = scale
                                 scaleY = scale
                             }
-                    )
+                            .then(
+                                if (ring > 0.01f) {
+                                    Modifier.border(
+                                        width = 1.5.dp,
+                                        color = tint.copy(alpha = ring.coerceIn(0f, 1f)),
+                                        shape = CircleShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            item.icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Text(
                         text = item.label,
                         fontSize = 11.sp,
