@@ -39,43 +39,50 @@ fun WearOnboarding(onFinish: () -> Unit) {
     val previous = settings.hintVersion
     val isUpdate = previous != 0 && previous != BuildConfig.VERSION_CODE
     val notes = if (isUpdate) ReleaseNotes.since(previous) else emptyList()
-    val whatsNew = notes.isNotEmpty()
-    val base = if (whatsNew) 1 else 0
-    val skip: (() -> Unit)? = if (isUpdate) onFinish else null
+    // 只有版本更新时，引导走完或跳过后再看一页更新内容；首次启动没有这一页
+    val whatsNew = isUpdate && notes.isNotEmpty()
+    val whatsNewStep = 3
     val stack = remember { mutableStateListOf(0) }
     val progress = remember { Animatable(0f) }
+    val finish: () -> Unit = { if (whatsNew) stack.add(whatsNewStep) else onFinish() }
+    // 只有版本更新才显示「跳过引导」；首次启动没有跳过
+    val skip: (() -> Unit)? = if (isUpdate) {
+        ({ if (whatsNew) stack.add(whatsNewStep) else onFinish() } as () -> Unit)
+    } else null
 
     StackLayer(
         stack = stack,
         progress = progress,
-        canPop = stack.size > 1,
-        onPop = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
+        canPop = stack.size > 1 && stack.last() != whatsNewStep,
+        onPop = {
+            if (stack.size > 1 && stack.last() != whatsNewStep) stack.removeAt(stack.lastIndex)
+        },
         onClear = {}
     ) { step, back, _ ->
-        when {
-            whatsNew && step == 0 -> WhatsNewStep(
-                notes = notes,
+        when (step) {
+            0 -> WelcomeStep(
                 onNext = { stack.add(1) },
-                onSkip = onFinish
-            )
-            step == base -> WelcomeStep(
-                onNext = { stack.add(base + 1) },
                 onSkip = skip,
                 updating = isUpdate
             )
-            step == base + 1 -> FisheyeStep(
+            1 -> FisheyeStep(
                 checked = settings.fisheye,
                 onCheckedChange = { SettingsStore.setFisheye(it) },
-                onNext = { stack.add(base + 2) },
+                onNext = { stack.add(2) },
                 onBack = back,
                 onSkip = skip
             )
-            else -> RingStyleStep(
+            2 -> RingStyleStep(
                 style = settings.ringStyle,
                 onPick = { SettingsStore.setRingStyle(it) },
-                onFinish = onFinish,
+                onFinish = finish,
                 onBack = back,
-                onSkip = skip
+                onSkip = skip,
+                finishLabel = if (whatsNew) "完成，查看更新内容" else "完成，进入主界面"
+            )
+            else -> WhatsNewStep(
+                notes = notes,
+                onDone = onFinish
             )
         }
     }
@@ -84,8 +91,7 @@ fun WearOnboarding(onFinish: () -> Unit) {
 @Composable
 private fun WhatsNewStep(
     notes: List<ReleaseNote>,
-    onNext: () -> Unit,
-    onSkip: () -> Unit
+    onDone: () -> Unit
 ) {
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
@@ -97,7 +103,7 @@ private fun WhatsNewStep(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "发现新版本", style = MaterialTheme.typography.titleSmall)
+                Text(text = "这一版更新了什么", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = "v${BuildConfig.VERSION_NAME} · 相对上一版本的更新",
                     style = MaterialTheme.typography.bodyExtraSmall,
@@ -133,13 +139,12 @@ private fun WhatsNewStep(
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("开始引导") },
-                secondaryLabel = { Text("重新看看偏好设置") },
-                onClick = onNext,
+                label = { Text("进入节律") },
+                secondaryLabel = { Text("以上都能在设置里调整") },
+                onClick = onDone,
                 colors = ChipDefaults.primaryChipColors()
             )
         }
-        item { BackChip("跳过，直接进入", onSkip) }
     }
 }
 
@@ -273,7 +278,8 @@ private fun RingStyleStep(
     onPick: (String) -> Unit,
     onFinish: () -> Unit,
     onBack: () -> Unit,
-    onSkip: (() -> Unit)? = null
+    onSkip: (() -> Unit)? = null,
+    finishLabel: String = "完成，进入主界面"
 ) {
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
@@ -324,7 +330,7 @@ private fun RingStyleStep(
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("完成，进入主界面") },
+                label = { Text(finishLabel) },
                 secondaryLabel = { Text("以上都能在设置里随时改") },
                 onClick = onFinish,
                 colors = ChipDefaults.primaryChipColors()

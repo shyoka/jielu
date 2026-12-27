@@ -67,12 +67,17 @@ fun PhoneOnboarding(prefs: UiPrefs, onDone: () -> Unit) {
     val previous = prefs.onboardingVersion
     val isUpdate = previous != 0 && previous != BuildConfig.VERSION_CODE
     val notes = if (isUpdate) ReleaseNotes.since(previous) else emptyList()
-    val whatsNew = notes.isNotEmpty()
-    val base = if (whatsNew) 1 else 0
-    val skip: (() -> Unit)? = if (isUpdate) onDone else null
-
+    // 版本更新时，引导走完或跳过后还要再看一页更新内容；首次启动没有这一页
+    val whatsNew = isUpdate && notes.isNotEmpty()
+    val whatsNewStep = 4
     var step by rememberSaveable { mutableIntStateOf(0) }
-    BackHandler(enabled = step > 0) { step -= 1 }
+    val finishConfig: () -> Unit = { if (whatsNew) step = whatsNewStep else onDone() }
+    // 只有版本更新才允许跳过；首次启动没有跳过按钮
+    val skip: (() -> Unit)? = if (isUpdate) ({ if (whatsNew) step = whatsNewStep else onDone() }) else null
+
+    BackHandler(enabled = step > 0) {
+        if (step == whatsNewStep) onDone() else step -= 1
+    }
 
     Box(
         modifier = Modifier
@@ -90,35 +95,34 @@ fun PhoneOnboarding(prefs: UiPrefs, onDone: () -> Unit) {
             label = "phone-onboarding"
         ) { current ->
             Box(Modifier.fillMaxSize()) {
-                val config = current - base
                 when {
-                    whatsNew && current == 0 -> OnboardingWhatsNew(
+                    current == whatsNewStep -> OnboardingWhatsNew(
                         notes = notes,
-                        onNext = { step = 1 },
-                        onSkip = onDone
+                        onDone = onDone
                     )
-                    config == 0 -> OnboardingIntro(
-                        onNext = { step = base + 1 },
+                    current == 0 -> OnboardingIntro(
+                        onNext = { step = 1 },
                         onSkip = skip,
                         updating = isUpdate
                     )
-                    config == 1 -> OnboardingColor(
+                    current == 1 -> OnboardingColor(
                         prefs = prefs,
-                        onNext = { step = base + 2 },
-                        onBack = { step = base },
+                        onNext = { step = 2 },
+                        onBack = { step = 0 },
                         onSkip = skip
                     )
-                    config == 2 -> OnboardingRing(
+                    current == 2 -> OnboardingRing(
                         prefs = prefs,
-                        onNext = { step = base + 3 },
-                        onBack = { step = base + 1 },
+                        onNext = { step = 3 },
+                        onBack = { step = 1 },
                         onSkip = skip
                     )
                     else -> OnboardingFinishedCourses(
                         prefs = prefs,
-                        onBack = { step = base + 2 },
-                        onDone = onDone,
-                        onSkip = skip
+                        onBack = { step = 2 },
+                        onDone = finishConfig,
+                        onSkip = skip,
+                        finishLabel = if (whatsNew) "完成，查看更新内容" else "完成，进入节律"
                     )
                 }
             }
@@ -129,8 +133,7 @@ fun PhoneOnboarding(prefs: UiPrefs, onDone: () -> Unit) {
 @Composable
 private fun OnboardingWhatsNew(
     notes: List<ReleaseNote>,
-    onNext: () -> Unit,
-    onSkip: () -> Unit
+    onDone: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(
@@ -214,33 +217,23 @@ private fun OnboardingWhatsNew(
                 }
             }
             Text(
-                text = "如果不想重新走一遍设置，可以直接跳过；之后这些都能在设置里随时改。",
+                text = "以上都能在设置里随时调整，现在可以进入节律了。",
                 color = scheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
             )
         }
         Column(
-            modifier = Modifier.padding(bottom = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(bottom = 22.dp)
         ) {
             Button(
-                onClick = onNext,
+                onClick = onDone,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
             ) {
-                Text("开始引导", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(
-                onClick = onSkip,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text("跳过，直接进入节律", fontSize = 15.sp)
+                Text("进入节律", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -467,7 +460,7 @@ private fun OnboardingIntro(
                 Text("开始设置", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                text = if (updating) "四步 · 半分钟 · 也可以跳过" else "四步 · 半分钟 · 随时可改",
+                text = if (updating) "四步 · 半分钟 · 可随时跳过" else "四步 · 半分钟 · 随时可改",
                 color = scheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -683,7 +676,8 @@ private fun OnboardingFinishedCourses(
     prefs: UiPrefs,
     onBack: () -> Unit,
     onDone: () -> Unit,
-    onSkip: (() -> Unit)? = null
+    onSkip: (() -> Unit)? = null,
+    finishLabel: String = "完成，进入节律"
 ) {
     val scheme = MaterialTheme.colorScheme
     OnboardingScaffold(
@@ -794,7 +788,7 @@ private fun OnboardingFinishedCourses(
             }
         },
         footer = {
-            StepButtons(nextLabel = "完成，进入节律", onBack = onBack, onNext = onDone)
+            StepButtons(nextLabel = finishLabel, onBack = onBack, onNext = onDone)
         }
     )
 }
