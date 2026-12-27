@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,8 +45,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,17 +73,27 @@ fun SettingsScreen(
     data: ScheduleData?,
     prefs: UiPrefs,
     onOpen: (SheetHost) -> Unit,
-    onToast: (String) -> Unit
+    onToast: (String) -> Unit,
+    onScrollActive: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState, onScrollActive) {
+        snapshotFlow { listState.isScrollInProgress }.collect { onScrollActive(it) }
+    }
+    DisposableEffect(listState) {
+        onDispose { onScrollActive(false) }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 0)) {
             Column {
                 Text(
                     text = "设置",
@@ -97,9 +111,11 @@ fun SettingsScreen(
                     strokeWidth = 2.dp
                 )
             }
+            }
         }
 
         item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 1)) {
             Section("外观") {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val supportsDynamic = android.os.Build.VERSION.SDK_INT >= 31
@@ -302,9 +318,11 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
         }
 
         item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 2)) {
             Section("我的课表") {
                 Column {
                     SettingRow(Icons.Filled.List, "课程管理", "${data?.courses?.size ?: 0} 门课程") {
@@ -331,9 +349,11 @@ fun SettingsScreen(
                     SettingRow(Icons.Filled.Star, "备份与恢复", "导入、导出与备份") { onOpen(SheetHost.Backup) }
                 }
             }
+            }
         }
 
         item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 3)) {
             Section("手表") {
                 Column {
                     SettingRow(Icons.Filled.Share, "发送课表到手表", "蓝牙直连 · 不用登录") {
@@ -358,9 +378,11 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
         }
 
         item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 4)) {
             Section("调试") {
                 Column {
                     SettingRow(
@@ -370,9 +392,11 @@ fun SettingsScreen(
                     ) { onOpen(SheetHost.Debug) }
                 }
             }
+            }
         }
 
         item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 5)) {
             Section("关于") {
                 Column {
                     Row(
@@ -402,6 +426,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
         }
 
         item {
@@ -409,7 +434,9 @@ fun SettingsScreen(
                 "节律 ${BuildConfig.VERSION_NAME} · 数据只存在这台设备",
                 color = scheme.onSurfaceVariant,
                 fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .m3eScrollItem(listState, 6),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }

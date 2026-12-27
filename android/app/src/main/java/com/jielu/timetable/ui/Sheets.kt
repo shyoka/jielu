@@ -1,5 +1,17 @@
 package com.jielu.timetable.ui
 
+import kotlinx.coroutines.launch
+
+import kotlinx.coroutines.CoroutineStart
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.animation.core.spring
+
+import androidx.compose.animation.core.Animatable
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -328,7 +340,7 @@ private fun PickerButton(
     }
 }
 
-/** 上下滑动选择的数字轮：上面是上一项、中间是当前项、下面是下一项，也可点上下两项。 */
+/** 上下滑动选择的数字轮：整列跟着手指走，换项时弹一下，松手后用 M3E 空间弹簧归位。 */
 @Composable
 private fun NumberWheel(
     values: List<String>,
@@ -337,68 +349,119 @@ private fun NumberWheel(
     modifier: Modifier = Modifier
 ) {
     val rowPx = with(LocalDensity.current) { 34.dp.toPx() }
-    var acc by remember { mutableFloatStateOf(0f) }
+    val containerPx = with(LocalDensity.current) { 110.dp.toPx() }
+    val offset = remember { Animatable(0f) }
+    val pop = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(selectedIndex)
     val scheme = MaterialTheme.colorScheme
-    Column(
+    // 换了一个数字就轻轻弹一下（M3E 空间弹簧）
+    LaunchedEffect(selectedIndex) {
+        pop.snapTo(0.84f)
+        pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
+    }
+    // 五格内容居中铺开：中间一格对准容器中心，上下各两格用来在拖动时无缝补位
+    val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(scheme.surfaceContainerHigh)
             .pointerInput(values.size) {
+                var localIndex = 0
                 detectVerticalDragGestures(
-                    onDragStart = { acc = 0f },
+                    onDragStart = {
+                        localIndex = current
+                        scope.launch { offset.stop() }
+                    },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
-                        acc += dragAmount
-                        var idx = current
-                        while (acc <= -rowPx) {
-                            acc += rowPx
-                            if (idx < values.lastIndex) idx++
+                        var next = offset.value + dragAmount
+                        while (next <= -rowPx) {
+                            if (localIndex >= values.lastIndex) {
+                                next = -rowPx * 0.28f
+                                break
+                            }
+                            next += rowPx
+                            localIndex++
+                            onSelect(localIndex)
                         }
-                        while (acc >= rowPx) {
-                            acc -= rowPx
-                            if (idx > 0) idx--
+                        while (next >= rowPx) {
+                            if (localIndex <= 0) {
+                                next = rowPx * 0.28f
+                                break
+                            }
+                            next -= rowPx
+                            localIndex--
+                            onSelect(localIndex)
                         }
-                        if (idx != current) onSelect(idx)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(next) }
+                    },
+                    onDragEnd = {
+                        scope.launch {
+                            offset.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 460f))
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            offset.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 460f))
+                        }
                     }
                 )
             }
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // 选中行的胶囊底
         Box(
             modifier = Modifier
-                .height(32.dp)
-                .fillMaxWidth()
-                .clickable(enabled = selectedIndex > 0) { onSelect(selectedIndex - 1) },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                values.getOrNull(selectedIndex - 1) ?: "",
-                fontSize = 15.sp,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.45f)
-            )
-        }
-        Box(Modifier.height(38.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                values.getOrNull(selectedIndex) ?: "",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.primary
-            )
-        }
-        Box(
+                .align(Alignment.Center)
+                .fillMaxWidth(0.74f)
+                .height(34.dp)
+                .graphicsLayer {
+                    val s = 0.86f + 0.14f * pop.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = 0.5f + 0.5f * ((pop.value - 0.84f) / 0.16f).coerceIn(0f, 1f)
+                }
+                .clip(RoundedCornerShape(12.dp))
+                .background(scheme.primary.copy(alpha = 0.12f))
+        )
+        Column(
             modifier = Modifier
-                .height(32.dp)
                 .fillMaxWidth()
-                .clickable(enabled = selectedIndex < values.lastIndex) { onSelect(selectedIndex + 1) },
-            contentAlignment = Alignment.Center
+                .graphicsLayer { translationY = baseShift + offset.value },
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                values.getOrNull(selectedIndex + 1) ?: "",
-                fontSize = 15.sp,
-                color = scheme.onSurfaceVariant.copy(alpha = 0.45f)
-            )
+            for (slot in -2..2) {
+                val index = selectedIndex + slot
+                val text = values.getOrNull(index).orEmpty()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .clickable(enabled = slot != 0 && index in values.indices) {
+                            if (index in values.indices) onSelect(index)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val center = slot == 0
+                    val near = kotlin.math.abs(slot) == 1
+                    Text(
+                        text = text,
+                        fontSize = if (center) 24.sp else if (near) 15.sp else 12.sp,
+                        fontWeight = if (center) FontWeight.SemiBold else FontWeight.Normal,
+                        color = when {
+                            center -> scheme.primary
+                            near -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            else -> scheme.onSurfaceVariant.copy(alpha = 0.12f)
+                        },
+                        modifier = if (center) {
+                            Modifier.graphicsLayer {
+                                scaleX = pop.value
+                                scaleY = pop.value
+                            }
+                        } else Modifier
+                    )
+                }
+            }
         }
     }
 }

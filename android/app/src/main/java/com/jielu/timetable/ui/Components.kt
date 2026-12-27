@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -391,7 +392,8 @@ fun NavCapsule(
     page: Int,
     items: List<NavItem>,
     onPage: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scrolling: Boolean = false
 ) {
     val count = items.size
     val fraction = remember { Animatable(page.toFloat()) }
@@ -399,6 +401,23 @@ fun NavCapsule(
     var width by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val currentPage by rememberUpdatedState(page)
+    // 列表滚动时导航栏往下让一让并缩小一点，停下后用 M3E 空间弹簧弹回
+    val dockScale by animateFloatAsState(
+        targetValue = if (scrolling && !dragging) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "nav-dock-scale"
+    )
+    val dockDrop by animateDpAsState(
+        targetValue = if (scrolling && !dragging) 12.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "nav-dock-drop"
+    )
+    // 按住拖动指示胶囊时，胶囊横向拉长一点（M3E 的弹性拉伸反馈）
+    val dragStretch by animateFloatAsState(
+        targetValue = if (dragging) 1f else 0f,
+        animationSpec = tween(240, easing = M3ESpatial),
+        label = "nav-dock-stretch"
+    )
 
     LaunchedEffect(page) {
         if (!dragging) {
@@ -412,6 +431,12 @@ fun NavCapsule(
             .padding(horizontal = 22.dp, vertical = 12.dp)
             .height(62.dp)
             .onSizeChanged { width = it.width }
+            // 列表滚动时 Dock 缩小并下沉，停下后弹簧归位
+            .graphicsLayer {
+                scaleX = dockScale
+                scaleY = dockScale
+                translationY = dockDrop.toPx()
+            }
             // 悬浮 Dock：带一层柔和投影，像参考主题里的 Floating Navigation Dock
             .shadow(14.dp, RoundedCornerShape(31.dp), clip = false)
             .clip(RoundedCornerShape(31.dp))
@@ -455,7 +480,12 @@ fun NavCapsule(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(1f / count)
-                .graphicsLayer { translationX = fraction.value * size.width }
+                .graphicsLayer {
+                    translationX = fraction.value * size.width
+                    val stretch = dragStretch
+                    scaleX = 1f + 0.08f * stretch
+                    scaleY = 1f - 0.10f * stretch
+                }
                 .padding(5.dp)
                 .clip(RoundedCornerShape(25.dp))
                 .background(MaterialTheme.colorScheme.primary)
@@ -812,5 +842,32 @@ private fun M3ESwipeAction(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
+    }
+}
+
+/**
+ * 列表项滑到视口边缘时的 M3E 滚动动效：被裁掉得越多，缩得越小、越淡，
+ * 并顺着滚动方向轻微位移；整项都在视口里时保持原样，所以静止时不乱动。
+ */
+fun Modifier.m3eScrollItem(state: LazyListState, index: Int): Modifier = graphicsLayer {
+    val layout = state.layoutInfo
+    val viewportStart = layout.viewportStartOffset
+    val viewportEnd = layout.viewportEndOffset
+    if (layout.viewportSize.height > 0) {
+        val info = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        if (info != null && info.size > 0) {
+            val topOverflow = (viewportStart - info.offset).coerceAtLeast(0)
+            val bottomOverflow = (info.offset + info.size - viewportEnd).coerceAtLeast(0)
+            val overflow = maxOf(topOverflow, bottomOverflow)
+            if (overflow > 0) {
+                val t = (overflow.toFloat() / info.size).coerceIn(0f, 1f)
+                val eased = t * t * (3f - 2f * t)
+                val s = 1f - 0.07f * eased
+                scaleX = s
+                scaleY = s
+                alpha = 1f - 0.62f * eased
+                translationY = (if (topOverflow >= bottomOverflow) -1f else 1f) * overflow * 0.10f
+            }
+        }
     }
 }

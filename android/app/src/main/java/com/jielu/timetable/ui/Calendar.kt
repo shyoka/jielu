@@ -1,6 +1,7 @@
 package com.jielu.timetable.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,10 +31,13 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,8 +59,16 @@ fun CalendarScreen(
     selected: LocalDate,
     onSelect: (LocalDate) -> Unit,
     onOpenCourse: (Course) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    onScrollActive: (Boolean) -> Unit = {}
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState, onScrollActive) {
+        snapshotFlow { listState.isScrollInProgress }.collect { onScrollActive(it) }
+    }
+    DisposableEffect(listState) {
+        onDispose { onScrollActive(false) }
+    }
     var month by remember { mutableStateOf(YearMonth.from(selected)) }
     val today = remember { LocalDate.now() }
     val scheme = MaterialTheme.colorScheme
@@ -85,13 +98,16 @@ fun CalendarScreen(
     val courses = remember(data, selected) { data?.coursesOn(selected).orEmpty() }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .m3eScrollItem(listState, 0),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -132,7 +148,7 @@ fun CalendarScreen(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().m3eScrollItem(listState, 1)) {
                 listOf("一", "二", "三", "四", "五", "六", "日").forEach { name ->
                     Text(
                         text = name,
@@ -145,7 +161,10 @@ fun CalendarScreen(
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.m3eScrollItem(listState, 2),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 cells.chunked(7).forEach { week ->
                     Row(Modifier.fillMaxWidth()) {
                         week.forEach { day ->
@@ -218,6 +237,7 @@ fun CalendarScreen(
             }
         }
         item {
+            Column(Modifier.m3eScrollItem(listState, 3)) {
             Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -258,20 +278,33 @@ fun CalendarScreen(
                     )
                 }
             }
+            }
         }
         if (courses.isEmpty()) {
             item {
-                Text(
-                    "这一天没有课。",
-                    color = scheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                Box(Modifier.m3eScrollItem(listState, 4)) {
+                    Text(
+                        "这一天没有课。",
+                        color = scheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
             }
         } else {
-            items(courses.size) { index ->
+            items(courses.size, key = { courses[it].id }) { index ->
                 val course = courses[index]
-                CourseRow(course, false, false) { onOpenCourse(course) }
+                CourseRow(
+                    course, false, false,
+                    onClick = { onOpenCourse(course) },
+                    modifier = Modifier
+                        .m3eScrollItem(listState, 4 + index)
+                        .animateItem(
+                            fadeInSpec = tween(240, easing = M3EEffects),
+                            placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                            fadeOutSpec = tween(160, easing = M3EEffects)
+                        )
+                )
             }
         }
     }

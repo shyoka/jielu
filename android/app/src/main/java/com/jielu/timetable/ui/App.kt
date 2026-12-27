@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +51,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +98,7 @@ fun JieluApp() {
     var toast by remember { mutableStateOf("") }
     var loadingDemo by remember { mutableStateOf(false) }
     var pageDemo by remember { mutableStateOf(false) }
+    var listScrolling by remember { mutableStateOf(false) }
 
     LaunchedEffect(toast) {
         if (toast.isNotEmpty()) {
@@ -155,20 +160,23 @@ fun JieluApp() {
                             onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
                             ringStyle = prefs.ringStyle,
                             hideFinished = prefs.hideFinished,
-                            secondsLastMinute = prefs.secondsLastMinute
+                            secondsLastMinute = prefs.secondsLastMinute,
+                            onScrollActive = { listScrolling = it }
                         )
                         1 -> CalendarScreen(
                             data = data,
                             selected = selected,
                             onSelect = { selected = it },
                             onOpenCourse = { sheet = SheetHost.CourseDetail(it, selected) },
-                            onAdd = { sheet = SheetHost.CourseEdit(null, selected) }
+                            onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
+                            onScrollActive = { listScrolling = it }
                         )
                         else -> SettingsScreen(
                             data = data,
                             prefs = prefs,
                             onOpen = { sheet = it },
-                            onToast = { toast = it }
+                            onToast = { toast = it },
+                            onScrollActive = { listScrolling = it }
                         )
                     }
                 }
@@ -178,7 +186,8 @@ fun JieluApp() {
                 page = page,
                 items = NAV_ITEMS,
                 onPage = { page = it },
-                modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding()
+                modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding(),
+                scrolling = listScrolling
             )
 
             if (toast.isNotEmpty()) {
@@ -256,8 +265,16 @@ fun TodayScreen(
     onAdd: () -> Unit,
     ringStyle: String = RingStyles.ARC,
     hideFinished: Boolean = false,
-    secondsLastMinute: Boolean = true
+    secondsLastMinute: Boolean = true,
+    onScrollActive: (Boolean) -> Unit = {}
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState, onScrollActive) {
+        snapshotFlow { listState.isScrollInProgress }.collect { onScrollActive(it) }
+    }
+    DisposableEffect(listState) {
+        onDispose { onScrollActive(false) }
+    }
     // 最后 1 分钟且开了开关时，改成每秒刷新显示秒数
     val now by produceState(LocalDateTime.now(), data, secondsLastMinute) {
         while (true) {
@@ -301,6 +318,7 @@ fun TodayScreen(
     LaunchedEffect(today) { ScheduleStore.pruneExpiredAdjustments() }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp
@@ -308,17 +326,25 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            todayHeader(data, date, courses.size, minutes)
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 0)) {
+                todayHeader(data, date, courses.size, minutes)
+            }
         }
         item {
-            weekStrip(data, monday, date, today, onPickDate)
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 1)) {
+                weekStrip(data, monday, date, today, onPickDate)
+            }
         }
         item {
-            heroCard(data, state, ringStyle, secondsLeft)
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 2)) {
+                heroCard(data, state, ringStyle, secondsLeft)
+            }
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .m3eScrollItem(listState, 3),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -347,25 +373,37 @@ fun TodayScreen(
         }
         if (courses.isEmpty()) {
             item {
-                Text(
-                    text = when {
-                        allDone -> "今天的课都上完了，剩下的时间留给自己。"
-                        date == today -> "今天没有课，可以安排一下自己的时间。"
-                        else -> "这一天没有课。"
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 4)) {
+                    Text(
+                        text = when {
+                            allDone -> "今天的课都上完了，剩下的时间留给自己。"
+                            date == today -> "今天没有课，可以安排一下自己的时间。"
+                            else -> "这一天没有课。"
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
             }
         } else {
-            items(courses.size) { index ->
+            items(courses.size, key = { courses[it].id }) { index ->
                 val course = courses[index]
                 val start = ScheduleData.minutesOf(course.start)
                 val end = ScheduleData.minutesOf(course.end)
                 val active = date == today && minutes in start until end
                 val past = date == today && minutes >= end
-                CourseRow(course, active, past) { onOpenCourse(course, date) }
+                CourseRow(
+                    course, active, past,
+                    onClick = { onOpenCourse(course, date) },
+                    modifier = Modifier
+                        .m3eScrollItem(listState, 4 + index)
+                        .animateItem(
+                            fadeInSpec = tween(240, easing = M3EEffects),
+                            placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                            fadeOutSpec = tween(160, easing = M3EEffects)
+                        )
+                )
             }
         }
     }
@@ -633,11 +671,17 @@ private fun heroCard(
 private fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.isDarkSurface()
 
 @Composable
-fun CourseRow(course: Course, active: Boolean, past: Boolean, onClick: () -> Unit) {
+fun CourseRow(
+    course: Course,
+    active: Boolean,
+    past: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val tone = courseColor(course.tone, isDarkColors())
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(if (active) tone.copy(alpha = 0.16f) else scheme.surfaceContainer)
