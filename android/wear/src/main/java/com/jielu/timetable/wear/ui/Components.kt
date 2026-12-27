@@ -101,12 +101,17 @@ import kotlinx.coroutines.launch
 
 /** 每分钟整点刷新一次的「现在」，放在页内读取，避免整棵 Pager 一起重组。 */
 @Composable
-fun rememberNowState(): State<LocalDateTime> {
+fun rememberNowState(secondsTick: Boolean = false): State<LocalDateTime> {
     val state = remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(secondsTick) {
         while (true) {
             val current = LocalDateTime.now()
-            val wait = 60_000L - (current.second * 1000L + current.nano / 1_000_000L) + 40L
+            val wait = if (secondsTick) {
+                // 最后一分钟按秒刷新：对齐到整秒再加一点余量
+                1_000L - (current.nano / 1_000_000L) + 20L
+            } else {
+                60_000L - (current.second * 1000L + current.nano / 1_000_000L) + 40L
+            }
             delay(wait)
             state.value = LocalDateTime.now()
         }

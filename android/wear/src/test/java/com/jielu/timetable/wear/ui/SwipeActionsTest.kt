@@ -47,7 +47,7 @@ class SwipeActionsTest {
             )
         ),
         adjustments = listOf(
-            Adjustment("adj-1", "off", "2026-12-25", "", "圣诞")
+            Adjustment("adj-1", "off", "2027-12-25", "", "圣诞")
         )
     )
 
@@ -198,7 +198,7 @@ class SwipeActionsTest {
             {"term":{"start":"2026-11-30","weeks":8},
              "periods":[{"start":"07:55","end":"08:40"}],
              "courses":[{"id":"c1","name":"数学","day":1,"start":"07:55","end":"08:40"}],
-             "adjustments":[{"id":"adj-1","kind":"off","from":"2026-12-25","to":"","note":"圣诞"}]}
+             "adjustments":[{"id":"adj-1","kind":"off","from":"2027-12-25","to":"","note":"圣诞"}]}
             """.trimIndent()
         )
         renderLive(SettingsRoute.AdjustList)

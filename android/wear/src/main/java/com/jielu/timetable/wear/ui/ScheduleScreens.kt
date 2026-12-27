@@ -59,13 +59,32 @@ fun NowScreen(
     loading: Boolean,
     showRing: Boolean,
     visible: Boolean = true,
-    ringStyle: String = RingStyles.ARC
+    ringStyle: String = RingStyles.ARC,
+    secondsLastMinute: Boolean = true
 ) {
-    val now by rememberNowState()
+    val coarse by rememberNowState()
+    val coarseDate = coarse.toLocalDate()
+    val coarseMinutes = coarse.hour * 60 + coarse.minute
+    val coarseState = remember(data, coarseDate, coarseMinutes) {
+        data?.stateAt(coarseDate, coarseMinutes)
+    }
+    // 只剩最后一分钟并且开了开关时，才切到按秒刷新
+    val lastMinute = secondsLastMinute &&
+        coarseState is CourseState.Active && coarseState.leftMinutes <= 1
+    val fine by rememberNowState(secondsTick = lastMinute)
+    val now = if (lastMinute) fine else coarse
     val date = now.toLocalDate()
     val minutes = now.hour * 60 + now.minute
     // 只在「换了一天」或「过了一分钟」时重算，配色切换之类的重组不重复扫课表
     val state = remember(data, date, minutes) { data?.stateAt(date, minutes) }
+    // 最后一分钟里按秒给出的剩余秒数
+    val secondsLeft: Int? = if (lastMinute && state is CourseState.Active) {
+        val endSec = ScheduleData.minutesOf(state.course.end) * 60
+        val nowSec = minutes * 60 + now.second
+        (endSec - nowSec).coerceAtLeast(1)
+    } else {
+        null
+    }
 
     // 首次加载时数据还没到，别先把「还没有课表」亮出来 —— 那是另一种说法
     val showLoading = loading && data == null
@@ -114,7 +133,8 @@ fun NowScreen(
                     visible = visible,
                     time = clock,
                     showTime = showClockInRing,
-                    ringStyle = ringStyle
+                    ringStyle = ringStyle,
+                    secondsLeft = secondsLeft
                 )
                 is CourseState.Upcoming -> UpcomingContent(state)
                 is CourseState.Done -> MessageContent(
@@ -149,7 +169,8 @@ private fun ActiveContent(
     visible: Boolean,
     time: String = "",
     showTime: Boolean = false,
-    ringStyle: String = RingStyles.ARC
+    ringStyle: String = RingStyles.ARC,
+    secondsLeft: Int? = null
 ) {
     val color = JieluColors.course(state.course.tone)
     val target by rememberUpdatedState(state.progress.coerceIn(0f, 1f))
@@ -190,7 +211,9 @@ private fun ActiveContent(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "正在上课 · 还有 ${state.leftMinutes} 分钟",
+                    text = "正在上课 · 还有 " + (
+                        secondsLeft?.let { "$it 秒" } ?: "${state.leftMinutes} 分钟"
+                    ),
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = color
                 )
@@ -216,7 +239,9 @@ private fun ActiveContent(
             if (!showTime) {
                 Spacer(modifier = Modifier.height(7.dp))
                 Text(
-                    text = "还有 ${state.leftMinutes} 分钟",
+                    text = "还有 " + (
+                        secondsLeft?.let { "$it 秒" } ?: "${state.leftMinutes} 分钟"
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = color
                 )

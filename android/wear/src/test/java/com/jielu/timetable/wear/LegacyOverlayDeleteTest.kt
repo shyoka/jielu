@@ -19,6 +19,13 @@ class LegacyOverlayDeleteTest {
         Thread.sleep(600)
     }
 
+    private fun waitUntil(timeoutMs: Long = 4000, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end && !condition()) {
+            Thread.sleep(50)
+        }
+    }
+
     @Test
     fun legacy_overlay_course_and_adjustment_can_be_deleted_and_stay_deleted() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -34,7 +41,7 @@ class LegacyOverlayDeleteTest {
             .putString("local.overlay", legacy)
             .apply()
         ScheduleStore.reload()
-        waitLoad()
+        waitUntil { ScheduleStore.data.value?.courses.orEmpty().any { it.id == "legacy-course-1" } }
 
         val before = ScheduleStore.data.value
         assertTrue(before?.courses.orEmpty().any { it.id == "legacy-course-1" })

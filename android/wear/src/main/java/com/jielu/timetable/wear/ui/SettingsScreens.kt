@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +33,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,9 +47,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -347,6 +354,17 @@ private fun SettingsHome(
                 secondaryLabel = {
                     Text(if (settings.showRing) "沿表盘一圈显示进度" else "只留文字，更省电")
                 },
+            )
+        }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
+                checked = settings.secondsLastMinute,
+                onCheckedChange = { SettingsStore.setSecondsLastMinute(it) },
+                label = { Text("最后一分钟显示秒") },
+                secondaryLabel = {
+                    Text(if (settings.secondsLastMinute) "课程结束前 60 秒按秒倒计时" else "只显示剩余分钟")
+                }
             )
         }
         item {
@@ -1332,6 +1350,154 @@ private fun PeriodsScreen(
     }
 }
 
+/** 上下滑动选择数字：上一条 / 当前 / 下一条，也能点上下两条。 */
+@Composable
+private fun WheelNumberColumn(
+    range: IntRange,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rowPx = with(LocalDensity.current) { 24.dp.toPx() }
+    var acc by remember { mutableFloatStateOf(0f) }
+    val current by rememberUpdatedState(selected)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(JieluColors.Surface)
+            .pointerInput(range) {
+                detectVerticalDragGestures(
+                    onDragStart = { acc = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        acc += dragAmount
+                        var idx = current
+                        while (acc <= -rowPx) {
+                            acc += rowPx
+                            if (idx < range.last) idx++
+                        }
+                        while (acc >= rowPx) {
+                            acc -= rowPx
+                            if (idx > range.first) idx--
+                        }
+                        if (idx != current) onSelect(idx)
+                    }
+                )
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        val prev = selected - 1
+        Box(
+            Modifier
+                .height(22.dp)
+                .fillMaxWidth()
+                .clickable(enabled = prev >= range.first) { if (prev >= range.first) onSelect(prev) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (prev >= range.first) "%02d".format(prev) else "",
+                style = MaterialTheme.typography.bodyExtraSmall,
+                color = JieluColors.Muted.copy(alpha = 0.5f)
+            )
+        }
+        Box(Modifier.height(30.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "%02d".format(selected),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        val next = selected + 1
+        Box(
+            Modifier
+                .height(22.dp)
+                .fillMaxWidth()
+                .clickable(enabled = next <= range.last) { if (next <= range.last) onSelect(next) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (next <= range.last) "%02d".format(next) else "",
+                style = MaterialTheme.typography.bodyExtraSmall,
+                color = JieluColors.Muted.copy(alpha = 0.5f)
+            )
+        }
+    }
+}
+
+/** 小时 / 分钟双列滚轮选择界面（左小时、右分钟，上下滑动）。 */
+@Composable
+private fun TimePickerScreen(
+    title: String,
+    initial: String,
+    onConfirm: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val parts = initial.split(":")
+    var hour by remember(initial) {
+        mutableIntStateOf((parts.getOrNull(0)?.toIntOrNull() ?: 8).coerceIn(0, 23))
+    }
+    var minute by remember(initial) {
+        mutableIntStateOf((parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, 59))
+    }
+    val value = "%02d:%02d".format(hour, minute)
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "上下滑动选择 · 左边小时，右边分钟",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WheelNumberColumn(0..23, hour, { hour = it }, Modifier.width(62.dp))
+                Text(
+                    text = ":",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 5.dp)
+                )
+                WheelNumberColumn(0..59, minute, { minute = it }, Modifier.width(62.dp))
+            }
+        }
+        item {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("确定") },
+                secondaryLabel = { Text("使用 $value") },
+                onClick = { onConfirm(value) },
+                colors = ChipDefaults.primaryChipColors()
+            )
+        }
+        item { BackChip("取消", onBack) }
+    }
+}
+
 @Composable
 private fun PeriodEditScreen(
     data: ScheduleData?,
@@ -1343,8 +1509,23 @@ private fun PeriodEditScreen(
     val period = periods.getOrNull(index) ?: Period("08:00", "08:45")
     var start by remember(index, period.start) { mutableStateOf(period.start) }
     var end by remember(index, period.end) { mutableStateOf(period.end) }
+    var picking by remember(index) { mutableStateOf<String?>(null) }
     val valid = start < end
     val canDelete = periods.size > 1
+
+    if (picking != null) {
+        BackHandler(enabled = true) { picking = null }
+        TimePickerScreen(
+            title = if (picking == "start") "选择上课时间" else "选择下课时间",
+            initial = if (picking == "start") start else end,
+            onConfirm = { value ->
+                if (picking == "start") start = value else end = value
+                picking = null
+            },
+            onBack = { picking = null }
+        )
+        return
+    }
 
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
@@ -1365,9 +1546,23 @@ private fun PeriodEditScreen(
             }
         }
         item { SectionLabel("上课") }
-        item { TimeStepper(start) { delta -> start = shift(start, delta) } }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(start) },
+                secondaryLabel = { Text("点按上下滑动选择") },
+                onClick = { picking = "start" }
+            )
+        }
         item { SectionLabel("下课") }
-        item { TimeStepper(end) { delta -> end = shift(end, delta) } }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(end) },
+                secondaryLabel = { Text("点按上下滑动选择") },
+                onClick = { picking = "end" }
+            )
+        }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
@@ -1686,6 +1881,31 @@ private fun CourseNewScreen(
     var tone by remember { mutableStateOf(edit?.tone ?: "") }
     var parity by remember { mutableStateOf(edit?.parity ?: "all") }
     var error by remember { mutableStateOf("") }
+    // 不再强制按作息时间：可以选某一节，也可以自定义上下课时间
+    var usePeriod by remember {
+        mutableStateOf(
+            edit == null || periods.any { it.start == edit.start && it.end == edit.end }
+        )
+    }
+    var customStart by remember { mutableStateOf(edit?.start ?: periods.firstOrNull()?.start ?: "08:00") }
+    var customEnd by remember { mutableStateOf(edit?.end ?: periods.firstOrNull()?.end ?: "09:40") }
+    var pickingTime by remember { mutableStateOf<String?>(null) }
+
+    if (pickingTime != null) {
+        BackHandler(enabled = true) { pickingTime = null }
+        TimePickerScreen(
+            title = if (pickingTime == "start") "选择上课时间" else "选择下课时间",
+            initial = if (pickingTime == "start") customStart else customEnd,
+            onConfirm = { value ->
+                if (pickingTime == "start") customStart = value else customEnd = value
+                usePeriod = false
+                pickingTime = null
+            },
+            onBack = { pickingTime = null }
+        )
+        return
+    }
+
     BackHandler(enabled = editing || step > 0) {
         if (editing) {
             // 编辑时返回直接回上一页；在改星期/节次的子步骤里则回到编辑详情
@@ -1754,9 +1974,9 @@ private fun CourseNewScreen(
                     Text(text = weekdayLabel(day), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = when {
-                            editing -> "改节次"
-                            presetDay == null -> "第 2 步 · 选节次"
-                            else -> "选节次"
+                            editing -> "改时间"
+                            presetDay == null -> "第 2 步 · 选时间"
+                            else -> "选时间"
                         },
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = JieluColors.Muted
@@ -1771,9 +1991,26 @@ private fun CourseNewScreen(
                     secondaryLabel = { Text("${period.start} – ${period.end}") },
                     onClick = {
                         periodIndex = index
+                        usePeriod = true
                         step = 2
                     },
-                    colors = if (editing && index == periodIndex) {
+                    colors = if (usePeriod && index == periodIndex) {
+                        ChipDefaults.primaryChipColors()
+                    } else {
+                        ChipDefaults.secondaryChipColors()
+                    }
+                )
+            }
+            item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("自定义时间") },
+                    secondaryLabel = { Text("$customStart – $customEnd · 不按作息时间") },
+                    onClick = {
+                        usePeriod = false
+                        step = 2
+                    },
+                    colors = if (!usePeriod) {
                         ChipDefaults.primaryChipColors()
                     } else {
                         ChipDefaults.secondaryChipColors()
@@ -1804,7 +2041,11 @@ private fun CourseNewScreen(
                     Text(text = weekdayLabel(day), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = error.ifBlank {
-                            "第 ${periodIndex + 1} 节 · " + if (editing) "修改这门课" else "起个名字"
+                            (if (usePeriod) {
+                                "第 ${periodIndex + 1} 节"
+                            } else {
+                                "$customStart – $customEnd"
+                            }) + " · " + if (editing) "修改这门课" else "起个名字"
                         },
                         style = MaterialTheme.typography.bodyExtraSmall,
                         color = if (error.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary,
@@ -1825,9 +2066,36 @@ private fun CourseNewScreen(
                     val period = periods.getOrNull(periodIndex) ?: periods.first()
                     Chip(
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("节次 · 第 ${periodIndex + 1} 节") },
-                        secondaryLabel = { Text("${period.start} – ${period.end} · 点按修改") },
+                        label = {
+                            Text(
+                                if (usePeriod) "节次 · 第 ${periodIndex + 1} 节" else "时间 · 自定义"
+                            )
+                        },
+                        secondaryLabel = {
+                            Text(
+                                (if (usePeriod) "${period.start} – ${period.end}" else "$customStart – $customEnd") +
+                                    " · 点按修改"
+                            )
+                        },
                         onClick = { step = 1 }
+                    )
+                }
+            }
+            if (!usePeriod) {
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("上课 · $customStart") },
+                        secondaryLabel = { Text("点按上下滑动选择") },
+                        onClick = { pickingTime = "start" }
+                    )
+                }
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("下课 · $customEnd") },
+                        secondaryLabel = { Text("点按上下滑动选择") },
+                        onClick = { pickingTime = "end" }
                     )
                 }
             }
@@ -1872,18 +2140,24 @@ private fun CourseNewScreen(
                     label = { Text(if (editing) "保存修改" else "保存课程") },
                     onClick = {
                         val period = periods.getOrNull(periodIndex) ?: periods.first()
+                        val start = if (usePeriod) period.start else customStart
+                        val end = if (usePeriod) period.end else customEnd
                         if (name.isBlank()) {
                             error = "先给课程起个名字"
+                        } else if (start >= end) {
+                            error = "下课时间要晚于上课时间"
                         } else if (edit != null) {
                             val updated = edit.copy(
                                 day = day,
                                 name = name.trim(),
-                                start = period.start,
-                                end = period.end,
+                                start = start,
+                                end = end,
                                 room = room.trim(),
                                 teacher = teacher.trim(),
                                 tone = tone.ifBlank { edit.tone },
-                                parity = parity
+                                parity = parity,
+                                periodStart = if (usePeriod) edit.periodStart else null,
+                                periodEnd = if (usePeriod) edit.periodEnd else null
                             )
                             if (ScheduleStore.updateCourse(updated)) {
                                 onSaved("已更新 ${name.trim()}", day)
@@ -1894,8 +2168,8 @@ private fun CourseNewScreen(
                             ScheduleStore.addCourse(
                                 day = day,
                                 name = name,
-                                start = period.start,
-                                end = period.end,
+                                start = start,
+                                end = end,
                                 room = room,
                                 teacher = teacher,
                                 tone = tone,

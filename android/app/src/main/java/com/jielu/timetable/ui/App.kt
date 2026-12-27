@@ -154,7 +154,8 @@ fun JieluApp() {
                             onOpenCourse = { course, _ -> sheet = SheetHost.CourseDetail(course, selected) },
                             onAdd = { sheet = SheetHost.CourseEdit(null, selected) },
                             ringStyle = prefs.ringStyle,
-                            hideFinished = prefs.hideFinished
+                            hideFinished = prefs.hideFinished,
+                            secondsLastMinute = prefs.secondsLastMinute
                         )
                         1 -> CalendarScreen(
                             data = data,
@@ -254,11 +255,23 @@ fun TodayScreen(
     onOpenCourse: (Course, LocalDate) -> Unit,
     onAdd: () -> Unit,
     ringStyle: String = RingStyles.ARC,
-    hideFinished: Boolean = false
+    hideFinished: Boolean = false,
+    secondsLastMinute: Boolean = true
 ) {
-    val now by produceState(LocalDateTime.now()) {
+    // 最后 1 分钟且开了开关时，改成每秒刷新显示秒数
+    val now by produceState(LocalDateTime.now(), data, secondsLastMinute) {
         while (true) {
-            delay(20000)
+            val current = LocalDateTime.now()
+            val mins = current.hour * 60 + current.minute
+            val active = data?.stateAt(current.toLocalDate(), mins) as? CourseState.Active
+            val fast = secondsLastMinute && active != null && active.leftMinutes <= 1
+            delay(
+                if (fast) {
+                    1_000L - current.nano / 1_000_000L + 20L
+                } else {
+                    20_000L
+                }
+            )
             value = LocalDateTime.now()
         }
     }
@@ -275,6 +288,13 @@ fun TodayScreen(
     }
     val allDone = allCourses.isNotEmpty() && courses.isEmpty()
     val state = remember(data, date, minutes) { data?.stateAt(date, minutes) }
+    val secondsLeft: Int? = if (secondsLastMinute && state is CourseState.Active && state.leftMinutes <= 1) {
+        val endSec = ScheduleData.minutesOf(state.course.end) * 60
+        val nowSec = minutes * 60 + now.second
+        (endSec - nowSec).coerceAtLeast(1)
+    } else {
+        null
+    }
     val monday = remember(date) { date.minusDays((date.dayOfWeek.value - 1).toLong()) }
 
     // 跨过零点后也自动清掉刚过期的调休 / 请假
@@ -294,7 +314,7 @@ fun TodayScreen(
             weekStrip(data, monday, date, today, onPickDate)
         }
         item {
-            heroCard(data, state, ringStyle)
+            heroCard(data, state, ringStyle, secondsLeft)
         }
         item {
             Row(
@@ -469,7 +489,12 @@ private fun weekStrip(
 }
 
 @Composable
-private fun heroCard(data: ScheduleData?, state: CourseState?, ringStyle: String = RingStyles.ARC) {
+private fun heroCard(
+    data: ScheduleData?,
+    state: CourseState?,
+    ringStyle: String = RingStyles.ARC,
+    secondsLeft: Int? = null
+) {
     val scheme = MaterialTheme.colorScheme
     val tinted = state is CourseState.Active || state is CourseState.Upcoming
     Card(
@@ -506,7 +531,12 @@ private fun heroCard(data: ScheduleData?, state: CourseState?, ringStyle: String
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(10.dp))
-                        Text("还有 ${state.leftMinutes} 分钟", color = tone, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "还有 " + (secondsLeft?.let { "$it 秒" } ?: "${state.leftMinutes} 分钟"),
+                            color = tone,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {

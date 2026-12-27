@@ -214,7 +214,8 @@ private fun WearMain() {
                                 showRing = settings.showRing,
                                 // 停稳在当前页才播“进入”动画；滑走再回来会重新来一遍
                                 visible = pagerState.settledPage == 0,
-                                ringStyle = settings.ringStyle
+                                ringStyle = settings.ringStyle,
+                                secondsLastMinute = settings.secondsLastMinute
                             )
                             1 -> AgendaScreen(
                                 data = data,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -52,15 +54,20 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +81,7 @@ import com.jielu.timetable.data.ScheduleData
 import com.jielu.timetable.data.ScheduleStore
 import com.jielu.timetable.data.weekdayCN
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** 手机端所有二级面板的统一入口。 */
 sealed interface SheetHost {
@@ -295,6 +303,247 @@ private fun Picker(
     }
 }
 
+@Composable
+private fun PickerButton(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = if (label.isBlank()) Alignment.CenterHorizontally else Alignment.Start
+        ) {
+            if (label.isNotBlank()) {
+                Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(value, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** 上下滑动选择的数字轮：上面是上一项、中间是当前项、下面是下一项，也可点上下两项。 */
+@Composable
+private fun NumberWheel(
+    values: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rowPx = with(LocalDensity.current) { 34.dp.toPx() }
+    var acc by remember { mutableFloatStateOf(0f) }
+    val current by rememberUpdatedState(selectedIndex)
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerHigh)
+            .pointerInput(values.size) {
+                detectVerticalDragGestures(
+                    onDragStart = { acc = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        acc += dragAmount
+                        var idx = current
+                        while (acc <= -rowPx) {
+                            acc += rowPx
+                            if (idx < values.lastIndex) idx++
+                        }
+                        while (acc >= rowPx) {
+                            acc -= rowPx
+                            if (idx > 0) idx--
+                        }
+                        if (idx != current) onSelect(idx)
+                    }
+                )
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .height(32.dp)
+                .fillMaxWidth()
+                .clickable(enabled = selectedIndex > 0) { onSelect(selectedIndex - 1) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                values.getOrNull(selectedIndex - 1) ?: "",
+                fontSize = 15.sp,
+                color = scheme.onSurfaceVariant.copy(alpha = 0.45f)
+            )
+        }
+        Box(Modifier.height(38.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                values.getOrNull(selectedIndex) ?: "",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.primary
+            )
+        }
+        Box(
+            modifier = Modifier
+                .height(32.dp)
+                .fillMaxWidth()
+                .clickable(enabled = selectedIndex < values.lastIndex) { onSelect(selectedIndex + 1) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                values.getOrNull(selectedIndex + 1) ?: "",
+                fontSize = 15.sp,
+                color = scheme.onSurfaceVariant.copy(alpha = 0.45f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeWheelDialog(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val parts = initial.split(":")
+    var hour by remember(initial) { mutableIntStateOf((parts.getOrNull(0)?.toIntOrNull() ?: 8).coerceIn(0, 23)) }
+    var minute by remember(initial) { mutableIntStateOf((parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, 59)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "%02d:%02d".format(hour, minute),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "上下滑动选择，左边小时、右边分钟",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NumberWheel(
+                        values = (0..23).map { "%02d".format(it) },
+                        selectedIndex = hour,
+                        onSelect = { hour = it },
+                        modifier = Modifier.width(84.dp)
+                    )
+                    Text(
+                        ":",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                    NumberWheel(
+                        values = (0..59).map { "%02d".format(it) },
+                        selectedIndex = minute,
+                        onSelect = { minute = it },
+                        modifier = Modifier.width(84.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm("%02d:%02d".format(hour, minute)) },
+                shape = RoundedCornerShape(20.dp)
+            ) { Text("确定") }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(20.dp)) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun DateWheelDialog(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val initialDate = remember(initial) {
+        runCatching { LocalDate.parse(initial) }.getOrNull() ?: LocalDate.now()
+    }
+    val years = remember(initialDate) {
+        (2020..2035).toMutableList().apply {
+            if (initialDate.year !in this) add(initialDate.year)
+            sort()
+        }
+    }
+    var year by remember(initial) { mutableIntStateOf(initialDate.year) }
+    var month by remember(initial) { mutableIntStateOf(initialDate.monthValue) }
+    var day by remember(initial) { mutableIntStateOf(initialDate.dayOfMonth) }
+    val maxDay = YearMonth.of(year, month).lengthOfMonth()
+    LaunchedEffect(year, month) {
+        if (day > maxDay) day = maxDay
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "%04d-%02d-%02d".format(year, month, day.coerceAtMost(maxDay)),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "上下滑动选择年月日",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NumberWheel(
+                        values = years.map { "${it}年" },
+                        selectedIndex = years.indexOf(year).coerceIn(0, years.lastIndex),
+                        onSelect = { year = years[it] },
+                        modifier = Modifier.width(92.dp)
+                    )
+                    NumberWheel(
+                        values = (1..12).map { "${it}月" },
+                        selectedIndex = month - 1,
+                        onSelect = { month = it + 1 },
+                        modifier = Modifier.width(68.dp).padding(start = 4.dp)
+                    )
+                    NumberWheel(
+                        values = (1..maxDay).map { "${it}日" },
+                        selectedIndex = (day.coerceAtMost(maxDay)) - 1,
+                        onSelect = { day = it + 1 },
+                        modifier = Modifier.width(68.dp).padding(start = 4.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm("%04d-%02d-%02d".format(year, month, day.coerceAtMost(maxDay))) },
+                shape = RoundedCornerShape(20.dp)
+            ) { Text("确定") }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(20.dp)) { Text("取消") }
+        }
+    )
+}
+
 private fun normalizeTime(raw: String): String? {
     val m = Regex("^(\\d{1,2}):(\\d{2})$").find(raw.trim()) ?: return null
     val hour = m.groupValues[1].toInt()
@@ -434,6 +683,7 @@ private fun CourseEditContent(
     var note by remember { mutableStateOf(course?.note ?: "") }
     var error by remember { mutableStateOf("") }
     var conflict by remember { mutableStateOf("") }
+    var timeTarget by remember { mutableStateOf<String?>(null) }
 
     SheetTitle(if (course == null) "新课程" else "编辑课程", if (course == null) "添加课程" else "编辑课程", onClose)
 
@@ -448,8 +698,8 @@ private fun CourseEditContent(
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FormField("上课", start, { start = it; periodStart = 0; periodEnd = 0 }, "08:00", Modifier.weight(1f))
-        FormField("下课", end, { end = it; periodStart = 0; periodEnd = 0 }, "08:45", Modifier.weight(1f))
+        PickerButton("上课", start, { timeTarget = "start" }, Modifier.weight(1f))
+        PickerButton("下课", end, { timeTarget = "end" }, Modifier.weight(1f))
     }
     if (periods.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
@@ -611,6 +861,19 @@ private fun CourseEditContent(
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.weight(1f)
         ) { Text(if (course == null) "添加课程" else "保存修改") }
+    }
+    timeTarget?.let { target ->
+        TimeWheelDialog(
+            title = if (target == "start") "选择上课时间" else "选择下课时间",
+            initial = if (target == "start") start else end,
+            onDismiss = { timeTarget = null },
+            onConfirm = { value ->
+                if (target == "start") start = value else end = value
+                periodStart = 0
+                periodEnd = 0
+                timeTarget = null
+            }
+        )
     }
 }
 
@@ -782,6 +1045,7 @@ private fun AdjustEditContent(
     }
     var note by remember(editingId) { mutableStateOf(editing?.note ?: "") }
     var error by remember(editingId) { mutableStateOf("") }
+    var dateTarget by remember(editingId) { mutableStateOf<String?>(null) }
     SheetTitle(
         if (editing != null) {
             if (swap) "更改调课" else "更改放假"
@@ -791,10 +1055,10 @@ private fun AdjustEditContent(
         if (swap) "把某天的课挪到另一天" else "让某天不上课",
         onClose
     )
-    FormField("原日期（yyyy-MM-dd）", from, { from = it })
+    PickerButton(if (swap) "原日期" else "放假日期", from, { dateTarget = "from" })
     if (swap) {
         Spacer(Modifier.height(8.dp))
-        FormField("调到（yyyy-MM-dd）", to, { to = it })
+        PickerButton("调到", to, { dateTarget = "to" })
     }
     Spacer(Modifier.height(8.dp))
     FormField("备注（可选）", note, { note = it })
@@ -835,6 +1099,21 @@ private fun AdjustEditContent(
             }
         )
     }
+    dateTarget?.let { target ->
+        DateWheelDialog(
+            title = if (target == "from") {
+                if (swap) "选择原日期" else "选择放假日期"
+            } else {
+                "选择调到哪一天"
+            },
+            initial = if (target == "from") from else to,
+            onDismiss = { dateTarget = null },
+            onConfirm = { value ->
+                if (target == "from") from = value else to = value
+                dateTarget = null
+            }
+        )
+    }
 }
 
 /* ---------- 作息 ---------- */
@@ -848,27 +1127,16 @@ private fun PeriodsContent(data: ScheduleData?, onToast: (String) -> Unit, onClo
         }
     }
     var error by remember { mutableStateOf("") }
+    var timeEdit by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     SheetTitle("作息时间", "每天的时间骨架", onClose)
     Text("改时间会同步绑定节次的课程。", fontSize = 12.sp, color = scheme.onSurfaceVariant)
     Spacer(Modifier.height(8.dp))
     list.forEachIndexed { index, period ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("${index + 1}", fontSize = 13.sp, color = scheme.onSurfaceVariant, modifier = Modifier.width(18.dp))
-            OutlinedTextField(
-                value = period.start,
-                onValueChange = { list[index] = period.copy(start = it) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f)
-            )
+            PickerButton("上课", period.start, { timeEdit = index to true }, Modifier.weight(1f))
             Text(" – ", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-            OutlinedTextField(
-                value = period.end,
-                onValueChange = { list[index] = period.copy(end = it) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f)
-            )
+            PickerButton("下课", period.end, { timeEdit = index to false }, Modifier.weight(1f))
             IconButton(
                 onClick = { if (list.size > 1) list.removeAt(index) },
                 enabled = list.size > 1
@@ -913,6 +1181,20 @@ private fun PeriodsContent(data: ScheduleData?, onToast: (String) -> Unit, onClo
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("保存作息") }
+    timeEdit?.let { (index, isStart) ->
+        val period = list.getOrNull(index)
+        if (period != null) {
+            TimeWheelDialog(
+                title = if (isStart) "选择第 ${index + 1} 节上课时间" else "选择第 ${index + 1} 节下课时间",
+                initial = if (isStart) period.start else period.end,
+                onDismiss = { timeEdit = null },
+                onConfirm = { value ->
+                    list[index] = if (isStart) period.copy(start = value) else period.copy(end = value)
+                    timeEdit = null
+                }
+            )
+        }
+    }
 }
 
 private fun defaultPeriods(): List<Period> = listOf(
@@ -928,8 +1210,9 @@ private fun TermContent(data: ScheduleData?, onToast: (String) -> Unit, onClose:
     var start by remember { mutableStateOf(data?.term?.start ?: "2026-08-31") }
     var weeks by remember { mutableStateOf(data?.term?.weeks ?: 18) }
     var error by remember { mutableStateOf("") }
+    var datePick by remember { mutableStateOf(false) }
     SheetTitle("学期设置", "第几周，由你定义", onClose)
-    FormField("开学日期（第一周的周一）", start, { start = it })
+    PickerButton("开学日期（第一周的周一）", start, { datePick = true })
     Spacer(Modifier.height(14.dp))
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = { weeks = (weeks - 1).coerceAtLeast(1) }, shape = RoundedCornerShape(16.dp)) {
@@ -970,6 +1253,17 @@ private fun TermContent(data: ScheduleData?, onToast: (String) -> Unit, onClose:
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("保存设置") }
+    if (datePick) {
+        DateWheelDialog(
+            title = "选择开学日期",
+            initial = start,
+            onDismiss = { datePick = false },
+            onConfirm = { value ->
+                start = value
+                datePick = false
+            }
+        )
+    }
 }
 
 /* ---------- 备份与恢复 ---------- */

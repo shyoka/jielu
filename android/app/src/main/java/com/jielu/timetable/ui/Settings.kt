@@ -268,6 +268,23 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
+                            Text("最后一分钟显示秒", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "课程结束前 60 秒改用秒倒计时",
+                                fontSize = 12.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.secondsLastMinute,
+                            onCheckedChange = { AppPrefs.setSecondsLastMinute(it) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("不显示已上完的课程", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(
                                 "今日列表里收起已经下课的课",

@@ -38,7 +38,9 @@ data class WearSettings(
     /** 上次走完新手引导时应用的 versionCode；版本变了就再走一次。 */
     val hintVersion: Int = 0,
     /** 首页进度环样式：arc | wavy | flow | liquid。 */
-    val ringStyle: String = "arc"
+    val ringStyle: String = "arc",
+    /** 课程结束前最后一分钟改用秒倒计时。 */
+    val secondsLastMinute: Boolean = true
 )
 
 object SettingsStore {
@@ -51,6 +53,7 @@ object SettingsStore {
     private const val KEY_WARMUP_ALL = "warmupAll"
     private const val KEY_HINT_VERSION = "hintVersion"
     private const val KEY_RING_STYLE = "ringStyle"
+    private const val KEY_SECONDS_LAST_MINUTE = "secondsLastMinute"
 
     private var appContext: Context? = null
 
@@ -75,7 +78,8 @@ object SettingsStore {
             },
             warmupAll = prefs.getBoolean(KEY_WARMUP_ALL, false),
             hintVersion = prefs.getInt(KEY_HINT_VERSION, 0),
-            ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc"
+            ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc",
+            secondsLastMinute = prefs.getBoolean(KEY_SECONDS_LAST_MINUTE, true)
         )
     }
 
@@ -112,6 +116,11 @@ object SettingsStore {
     fun setRingStyle(value: String) {
         update { it.copy(ringStyle = value) }
         persist { putString(KEY_RING_STYLE, value) }
+    }
+
+    fun setSecondsLastMinute(value: Boolean) {
+        update { it.copy(secondsLastMinute = value) }
+        persist { putBoolean(KEY_SECONDS_LAST_MINUTE, value) }
     }
 
     /** 这一版的提示已经看过了。 */
