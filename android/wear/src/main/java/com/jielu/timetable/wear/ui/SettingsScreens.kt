@@ -1382,6 +1382,7 @@ private fun WheelNumberColumn(
     val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
     Box(
         modifier = modifier
+            .height(82.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(JieluColors.Surface)
             .pointerInput(range) {

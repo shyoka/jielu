@@ -1,0 +1,39 @@
+package com.jielu.timetable.wear.data
+
+import com.jielu.timetable.wear.BuildConfig
+
+/** 一个版本相对上一版本的主要改动，更新引导里按版本倒序列出。 */
+data class ReleaseNote(
+    val versionCode: Int,
+    val versionName: String,
+    val items: List<String>
+)
+
+/** 内置的更新说明；只保留近几个版本，跨版本更新时把漏掉的改动一并补上。 */
+object ReleaseNotes {
+    // versionCode 与 wear/build.gradle 保持一致
+    private val history = listOf(
+        ReleaseNote(
+            versionCode = 37,
+            versionName = "1.11.18",
+            items = listOf(
+                "时间与日期改用左右滚轮选择",
+                "添加 / 编辑课程可以使用自定义时间",
+                "新增「最后一分钟显示秒」开关"
+            )
+        ),
+        ReleaseNote(
+            versionCode = 38,
+            versionName = "1.11.19",
+            items = listOf(
+                "滚轮滑动跟手、换项弹跳，松手弹簧回正",
+                "修复滚轮选中项与高亮位置错位的问题",
+                "版本更新引导支持查看更新内容并跳过"
+            )
+        )
+    )
+
+    /** 从 [fromCode] 之后直到当前版本的所有更新说明。 */
+    fun since(fromCode: Int): List<ReleaseNote> =
+        history.filter { it.versionCode > fromCode && it.versionCode <= BuildConfig.VERSION_CODE }
+}

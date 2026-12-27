@@ -364,6 +364,7 @@ private fun NumberWheel(
     val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
     Box(
         modifier = modifier
+            .height(110.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(scheme.surfaceContainerHigh)
             .pointerInput(values.size) {

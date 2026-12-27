@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import com.jielu.timetable.wear.BuildConfig
+import com.jielu.timetable.wear.data.ReleaseNote
+import com.jielu.timetable.wear.data.ReleaseNotes
 import com.jielu.timetable.wear.data.SettingsStore
 
 /**
@@ -32,6 +35,13 @@ import com.jielu.timetable.wear.data.SettingsStore
 @Composable
 fun WearOnboarding(onFinish: () -> Unit) {
     val settings by SettingsStore.settings.collectAsState()
+    // 0 表示首次启动；非 0 且不是当前版本表示版本更新
+    val previous = settings.hintVersion
+    val isUpdate = previous != 0 && previous != BuildConfig.VERSION_CODE
+    val notes = if (isUpdate) ReleaseNotes.since(previous) else emptyList()
+    val whatsNew = notes.isNotEmpty()
+    val base = if (whatsNew) 1 else 0
+    val skip: (() -> Unit)? = if (isUpdate) onFinish else null
     val stack = remember { mutableStateListOf(0) }
     val progress = remember { Animatable(0f) }
 
@@ -42,26 +52,103 @@ fun WearOnboarding(onFinish: () -> Unit) {
         onPop = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
         onClear = {}
     ) { step, back, _ ->
-        when (step) {
-            0 -> WelcomeStep(onNext = { stack.add(1) })
-            1 -> FisheyeStep(
+        when {
+            whatsNew && step == 0 -> WhatsNewStep(
+                notes = notes,
+                onNext = { stack.add(1) },
+                onSkip = onFinish
+            )
+            step == base -> WelcomeStep(
+                onNext = { stack.add(base + 1) },
+                onSkip = skip,
+                updating = isUpdate
+            )
+            step == base + 1 -> FisheyeStep(
                 checked = settings.fisheye,
                 onCheckedChange = { SettingsStore.setFisheye(it) },
-                onNext = { stack.add(2) },
-                onBack = back
+                onNext = { stack.add(base + 2) },
+                onBack = back,
+                onSkip = skip
             )
             else -> RingStyleStep(
                 style = settings.ringStyle,
                 onPick = { SettingsStore.setRingStyle(it) },
                 onFinish = onFinish,
-                onBack = back
+                onBack = back,
+                onSkip = skip
             )
         }
     }
 }
 
 @Composable
-private fun WelcomeStep(onNext: () -> Unit) {
+private fun WhatsNewStep(
+    notes: List<ReleaseNote>,
+    onNext: () -> Unit,
+    onSkip: () -> Unit
+) {
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "发现新版本", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} · 相对上一版本的更新",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        notes.forEach { note ->
+            if (notes.size > 1) {
+                item {
+                    Text(
+                        text = note.versionName,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            note.items.forEach { line ->
+                item {
+                    Text(
+                        text = "· $line",
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("开始引导") },
+                secondaryLabel = { Text("重新看看偏好设置") },
+                onClick = onNext,
+                colors = ChipDefaults.primaryChipColors()
+            )
+        }
+        item { BackChip("跳过，直接进入", onSkip) }
+    }
+}
+
+@Composable
+private fun WelcomeStep(
+    onNext: () -> Unit,
+    onSkip: (() -> Unit)? = null,
+    updating: Boolean = false
+) {
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -72,9 +159,12 @@ private fun WelcomeStep(onNext: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "欢迎使用节律", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "第一次运行会有些卡顿",
+                    text = if (updating) "欢迎回来" else "欢迎使用节律",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = if (updating) "版本已更新" else "第一次运行会有些卡顿",
                     style = MaterialTheme.typography.bodySmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
@@ -108,6 +198,9 @@ private fun WelcomeStep(onNext: () -> Unit) {
                 colors = ChipDefaults.primaryChipColors()
             )
         }
+        if (onSkip != null) {
+            item { BackChip("跳过引导", onSkip) }
+        }
     }
 }
 
@@ -116,7 +209,8 @@ private fun FisheyeStep(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     onNext: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSkip: (() -> Unit)? = null
 ) {
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
@@ -167,6 +261,9 @@ private fun FisheyeStep(
             )
         }
         item { BackChip("上一步", onBack) }
+        if (onSkip != null) {
+            item { BackChip("跳过引导", onSkip) }
+        }
     }
 }
 
@@ -175,7 +272,8 @@ private fun RingStyleStep(
     style: String,
     onPick: (String) -> Unit,
     onFinish: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSkip: (() -> Unit)? = null
 ) {
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
@@ -233,6 +331,9 @@ private fun RingStyleStep(
             )
         }
         item { BackChip("上一步", onBack) }
+        if (onSkip != null) {
+            item { BackChip("跳过引导", onSkip) }
+        }
     }
 }
 

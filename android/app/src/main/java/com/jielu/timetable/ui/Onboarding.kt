@@ -48,7 +48,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jielu.timetable.BuildConfig
 import com.jielu.timetable.data.AppPrefs
+import com.jielu.timetable.data.ReleaseNote
+import com.jielu.timetable.data.ReleaseNotes
 import com.jielu.timetable.data.UiPrefs
 
 /**
@@ -60,6 +63,14 @@ import com.jielu.timetable.data.UiPrefs
  */
 @Composable
 fun PhoneOnboarding(prefs: UiPrefs, onDone: () -> Unit) {
+    // 0 表示还没走过引导（首次启动）；非 0 且不等于当前 versionCode 表示版本更新
+    val previous = prefs.onboardingVersion
+    val isUpdate = previous != 0 && previous != BuildConfig.VERSION_CODE
+    val notes = if (isUpdate) ReleaseNotes.since(previous) else emptyList()
+    val whatsNew = notes.isNotEmpty()
+    val base = if (whatsNew) 1 else 0
+    val skip: (() -> Unit)? = if (isUpdate) onDone else null
+
     var step by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = step > 0) { step -= 1 }
 
@@ -79,24 +90,157 @@ fun PhoneOnboarding(prefs: UiPrefs, onDone: () -> Unit) {
             label = "phone-onboarding"
         ) { current ->
             Box(Modifier.fillMaxSize()) {
-                when (current) {
-                    0 -> OnboardingIntro(onNext = { step = 1 })
-                    1 -> OnboardingColor(
-                        prefs = prefs,
-                        onNext = { step = 2 },
-                        onBack = { step = 0 }
+                val config = current - base
+                when {
+                    whatsNew && current == 0 -> OnboardingWhatsNew(
+                        notes = notes,
+                        onNext = { step = 1 },
+                        onSkip = onDone
                     )
-                    2 -> OnboardingRing(
+                    config == 0 -> OnboardingIntro(
+                        onNext = { step = base + 1 },
+                        onSkip = skip,
+                        updating = isUpdate
+                    )
+                    config == 1 -> OnboardingColor(
                         prefs = prefs,
-                        onNext = { step = 3 },
-                        onBack = { step = 1 }
+                        onNext = { step = base + 2 },
+                        onBack = { step = base },
+                        onSkip = skip
+                    )
+                    config == 2 -> OnboardingRing(
+                        prefs = prefs,
+                        onNext = { step = base + 3 },
+                        onBack = { step = base + 1 },
+                        onSkip = skip
                     )
                     else -> OnboardingFinishedCourses(
                         prefs = prefs,
-                        onBack = { step = 2 },
-                        onDone = onDone
+                        onBack = { step = base + 2 },
+                        onDone = onDone,
+                        onSkip = skip
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingWhatsNew(
+    notes: List<ReleaseNote>,
+    onNext: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp)
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "发现新版本",
+            color = scheme.primary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "这一版更新了什么",
+            color = scheme.onBackground,
+            fontSize = 30.sp,
+            lineHeight = 36.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        WavyDivider(
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .width(64.dp),
+            color = scheme.primary.copy(alpha = 0.72f),
+            amplitude = 2.dp,
+            wavelength = 11.dp,
+            strokeWidth = 2.2.dp
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "版本 ${BuildConfig.VERSION_NAME} · 相对于上一版本的更新内容",
+            color = scheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            lineHeight = 21.sp
+        )
+        Spacer(Modifier.height(16.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            notes.forEach { note ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(scheme.surfaceContainer)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (notes.size > 1) {
+                        Text(
+                            text = "版本 ${note.versionName}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.primary
+                        )
+                    }
+                    note.items.forEach { item ->
+                        Row {
+                            Box(
+                                Modifier
+                                    .padding(top = 6.dp)
+                                    .size(8.dp)
+                                    .clip(OrganicShapes.cookie9)
+                                    .background(scheme.primary)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = item,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = scheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = "如果不想重新走一遍设置，可以直接跳过；之后这些都能在设置里随时改。",
+                color = scheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+        }
+        Column(
+            modifier = Modifier.padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onNext,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+            ) {
+                Text("开始引导", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = onSkip,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text("跳过，直接进入节律", fontSize = 15.sp)
             }
         }
     }
@@ -108,6 +252,7 @@ private fun OnboardingScaffold(
     eyebrow: String,
     title: String,
     subtitle: String,
+    onSkip: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
     footer: @Composable ColumnScope.() -> Unit
 ) {
@@ -118,7 +263,7 @@ private fun OnboardingScaffold(
             .padding(horizontal = 24.dp)
     ) {
         Spacer(Modifier.height(18.dp))
-        StepDots(step)
+        StepDots(step, onSkip)
         Spacer(Modifier.height(20.dp))
         Column(
             modifier = Modifier
@@ -168,7 +313,7 @@ private fun OnboardingScaffold(
 }
 
 @Composable
-private fun StepDots(step: Int) {
+private fun StepDots(step: Int, onSkip: (() -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -198,6 +343,20 @@ private fun StepDots(step: Int) {
             color = scheme.onSurfaceVariant,
             fontSize = 12.sp
         )
+        if (onSkip != null) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "跳过",
+                color = scheme.primary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(scheme.primaryContainer.copy(alpha = 0.7f))
+                    .clickable(onClick = onSkip)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -238,13 +397,18 @@ private fun StepButtons(
 /* ---------- 1. 欢迎 ---------- */
 
 @Composable
-private fun OnboardingIntro(onNext: () -> Unit) {
+private fun OnboardingIntro(
+    onNext: () -> Unit,
+    onSkip: (() -> Unit)? = null,
+    updating: Boolean = false
+) {
     val scheme = MaterialTheme.colorScheme
     OnboardingScaffold(
         step = 0,
-        eyebrow = "节律 · 第一次见面",
-        title = "把节奏调成你喜欢的样子",
+        eyebrow = if (updating) "节律 · 版本更新" else "节律 · 第一次见面",
+        title = if (updating) "顺手再调一下偏好" else "把节奏调成你喜欢的样子",
         subtitle = "先挑颜色和进度条样式，再决定要不要收起已经上完的课。不用纠结，之后都能在设置里随时改。",
+        onSkip = onSkip,
         content = {
             Box(
                 modifier = Modifier
@@ -303,7 +467,7 @@ private fun OnboardingIntro(onNext: () -> Unit) {
                 Text("开始设置", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                text = "四步 · 半分钟 · 随时可改",
+                text = if (updating) "四步 · 半分钟 · 也可以跳过" else "四步 · 半分钟 · 随时可改",
                 color = scheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -316,11 +480,17 @@ private fun OnboardingIntro(onNext: () -> Unit) {
 /* ---------- 2. 主题色 ---------- */
 
 @Composable
-private fun OnboardingColor(prefs: UiPrefs, onNext: () -> Unit, onBack: () -> Unit) {
+private fun OnboardingColor(
+    prefs: UiPrefs,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+    onSkip: (() -> Unit)? = null
+) {
     val scheme = MaterialTheme.colorScheme
     val supportsDynamic = android.os.Build.VERSION.SDK_INT >= 31
     OnboardingScaffold(
         step = 1,
+        onSkip = onSkip,
         eyebrow = "第 1 步 · 颜色",
         title = "选一个顺眼的颜色",
         subtitle = "可以跟随壁纸动态取色，也可以从五套配色里挑一套。深浅模式会继续跟着系统走。",
@@ -417,10 +587,16 @@ private fun OnboardingColor(prefs: UiPrefs, onNext: () -> Unit, onBack: () -> Un
 /* ---------- 3. 进度条样式 ---------- */
 
 @Composable
-private fun OnboardingRing(prefs: UiPrefs, onNext: () -> Unit, onBack: () -> Unit) {
+private fun OnboardingRing(
+    prefs: UiPrefs,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+    onSkip: (() -> Unit)? = null
+) {
     val scheme = MaterialTheme.colorScheme
     OnboardingScaffold(
         step = 2,
+        onSkip = onSkip,
         eyebrow = "第 2 步 · 进度条",
         title = "上课进度想怎么看",
         subtitle = "四种样式随时能换。选中上面立刻播放一段，看看它动起来的样子。",
@@ -503,10 +679,16 @@ private fun ringStyleSummary(key: String): String = when (key) {
 /* ---------- 4. 不显示已上完的课程 ---------- */
 
 @Composable
-private fun OnboardingFinishedCourses(prefs: UiPrefs, onBack: () -> Unit, onDone: () -> Unit) {
+private fun OnboardingFinishedCourses(
+    prefs: UiPrefs,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+    onSkip: (() -> Unit)? = null
+) {
     val scheme = MaterialTheme.colorScheme
     OnboardingScaffold(
         step = 3,
+        onSkip = onSkip,
         eyebrow = "第 3 步 · 今日列表",
         title = "上完的课要不要收起",
         subtitle = "开启后，今天已经下课的课会从列表里收起来，只留下正在上、还没上的课。之后可以在设置里随时改。",
