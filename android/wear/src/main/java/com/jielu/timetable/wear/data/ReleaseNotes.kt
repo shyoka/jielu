@@ -57,6 +57,13 @@ object ReleaseNotes {
                 "修复滚轮快速滑动时的卡顿与数字叠加",
                 "更新日志先列版本，点进某个版本再看详情"
             )
+        ),
+        ReleaseNote(
+            versionCode = 42,
+            versionName = "1.12.0",
+            items = listOf(
+                "正式版汇总：滚轮惯性与快速滑动修复、重置操作二次确认、检查更新、按版本分层更新日志"
+            )
         )
     )
 

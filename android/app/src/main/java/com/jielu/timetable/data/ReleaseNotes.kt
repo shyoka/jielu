@@ -63,6 +63,13 @@ object ReleaseNotes {
                 "调休、开学等年月日选择改为小日历弹窗",
                 "底部导航选中时去掉圆圈描边"
             )
+        ),
+        ReleaseNote(
+            versionCode = 40,
+            versionName = "1.12.0",
+            items = listOf(
+                "正式版汇总：滚轮惯性与快速滑动修复、高风险操作二次确认、检查更新、更新日志、小日历日期选择"
+            )
         )
     )
 
