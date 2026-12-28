@@ -68,6 +68,8 @@ import com.jielu.timetable.data.Course
 import com.jielu.timetable.data.CourseState
 import com.jielu.timetable.data.ScheduleData
 import com.jielu.timetable.data.ScheduleStore
+import com.jielu.timetable.data.UpdateChecker
+import com.jielu.timetable.data.UpdateInfo
 import com.jielu.timetable.data.stateAt
 import com.jielu.timetable.data.weekdayCN
 import java.time.LocalDate
@@ -99,6 +101,7 @@ fun JieluApp() {
     var loadingDemo by remember { mutableStateOf(false) }
     var pageDemo by remember { mutableStateOf(false) }
     var listScrolling by remember { mutableStateOf(false) }
+    var autoUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
 
     LaunchedEffect(toast) {
         if (toast.isNotEmpty()) {
@@ -117,6 +120,15 @@ fun JieluApp() {
     }
     // 每次打开 / 换日时清掉已经过期的调休、请假
     LaunchedEffect(Unit) { ScheduleStore.pruneExpiredAdjustments() }
+    // 进入主界面时自动检查一次更新；超时或失败不重试，可在设置里关闭
+    LaunchedEffect(prefs.onboardingVersion) {
+        if (prefs.onboardingVersion == BuildConfig.VERSION_CODE && prefs.autoCheckUpdate) {
+            val latest = UpdateChecker.fetchLatest()
+            if (latest != null && UpdateChecker.isNewer(latest.version, BuildConfig.VERSION_NAME)) {
+                autoUpdate = latest
+            }
+        }
+    }
 
     JieluTheme(Palettes.byKey(prefs.palette), dark, prefs.dynamicColor) {
         // Surface 会把 LocalContentColor 设成 onBackground；缺了它，深色模式下
@@ -248,6 +260,10 @@ fun JieluApp() {
                     toast = "回到课表，看圆环从零转起"
                 }
             )
+
+            autoUpdate?.let { info ->
+                UpdateDialog(info = info, onDismiss = { autoUpdate = null })
+            }
         }
         }
         }

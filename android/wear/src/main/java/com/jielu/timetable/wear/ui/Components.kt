@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -808,6 +809,41 @@ fun ConfirmDeleteDialog(
                 )
             ) {
                 Icon(Icons.Filled.Delete, contentDescription = confirmLabel)
+            }
+        },
+        dismissButton = {
+            AlertDialogDefaults.DismissButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = "取消")
+            }
+        }
+    )
+}
+
+
+/** Wraive 风格的普通确认弹窗（非删除类高风险操作），确认按钮用主色。 */
+@Composable
+fun ConfirmActionDialog(
+    visible: Boolean,
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = { Text(text = message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(
+                onClick = onConfirm,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = confirmLabel)
             }
         },
         dismissButton = {

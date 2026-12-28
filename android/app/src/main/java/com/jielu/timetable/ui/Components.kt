@@ -1,5 +1,15 @@
 package com.jielu.timetable.ui
 
+import com.jielu.timetable.data.UpdateInfo
+
+import com.jielu.timetable.BuildConfig
+
+import androidx.compose.ui.platform.LocalContext
+
+import android.net.Uri
+
+import android.content.Intent
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -870,4 +880,101 @@ fun Modifier.m3eScrollItem(state: LazyListState, index: Int): Modifier = graphic
             }
         }
     }
+}
+
+/** M3E 风格的高风险操作确认弹窗：圆角 28dp、波浪线正文、圆角按钮。 */
+@Composable
+fun ConfirmActionDialog(
+    visible: Boolean,
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    if (!visible) return
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = scheme.surfaceContainerHigh,
+        titleContentColor = scheme.onSurface,
+        textContentColor = scheme.onSurfaceVariant,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                WavyDivider(
+                    modifier = Modifier.width(44.dp),
+                    color = scheme.primary.copy(alpha = 0.65f),
+                    amplitude = 1.6.dp,
+                    wavelength = 9.dp,
+                    strokeWidth = 1.8.dp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(message, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = scheme.error,
+                    contentColor = scheme.onError
+                )
+            ) { Text(confirmLabel, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(22.dp)) { Text("取消") }
+        }
+    )
+}
+
+/** 发现新版本时的提示弹窗，可直接跳转到 GitHub 下载。 */
+@Composable
+fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = scheme.surfaceContainerHigh,
+        titleContentColor = scheme.onSurface,
+        textContentColor = scheme.onSurfaceVariant,
+        title = { Text("发现新版本", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                WavyDivider(
+                    modifier = Modifier.width(44.dp),
+                    color = scheme.primary.copy(alpha = 0.65f),
+                    amplitude = 1.6.dp,
+                    wavelength = 9.dp,
+                    strokeWidth = 1.8.dp
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "当前版本 v${BuildConfig.VERSION_NAME}，GitHub 上已有 v${info.version}。是否前往 GitHub 下载？",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(info.url))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(22.dp)
+            ) { Text("前往 GitHub 下载", fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(22.dp)) { Text("稍后") }
+        }
+    )
 }

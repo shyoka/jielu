@@ -1,5 +1,23 @@
 package com.jielu.timetable.ui
 
+import kotlin.math.roundToInt
+
+import kotlin.math.exp
+
+import kotlin.math.abs
+
+import kotlinx.coroutines.Job
+
+import androidx.compose.runtime.withFrameNanos
+
+import androidx.compose.foundation.gestures.rememberDraggableState
+
+import androidx.compose.foundation.gestures.draggable
+
+import androidx.compose.foundation.gestures.Orientation
+
+import androidx.compose.animation.core.animate
+
 import kotlinx.coroutines.launch
 
 import kotlinx.coroutines.CoroutineStart
@@ -91,6 +109,7 @@ import com.jielu.timetable.data.Course
 import com.jielu.timetable.data.Period
 import com.jielu.timetable.data.ScheduleData
 import com.jielu.timetable.data.ScheduleStore
+import com.jielu.timetable.data.parseChangelog
 import com.jielu.timetable.data.weekdayCN
 import java.time.LocalDate
 import java.time.YearMonth
@@ -108,6 +127,7 @@ sealed interface SheetHost {
     data object Debug : SheetHost
     data object About : SheetHost
     data object Credits : SheetHost
+    data object Changelog : SheetHost
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -200,6 +220,7 @@ fun SheetLayer(
                 )
                 SheetHost.About -> AboutContent(onClose = onDismiss, onCredits = { onReplace(SheetHost.Credits) })
                 SheetHost.Credits -> CreditsContent(onClose = onDismiss)
+                SheetHost.Changelog -> ChangelogContent(onClose = onDismiss)
             }
             if (notice.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
@@ -340,7 +361,7 @@ private fun PickerButton(
     }
 }
 
-/** 上下滑动选择的数字轮：整列跟着手指走，换项时弹一下，松手后用 M3E 空间弹簧归位。 */
+/** 上下滑动选择的数字轮：整列跟着手指走，松手带惯性继续滑，换项弹一下并弹簧停稳。 */
 @Composable
 private fun NumberWheel(
     values: List<String>,
@@ -350,15 +371,47 @@ private fun NumberWheel(
 ) {
     val rowPx = with(LocalDensity.current) { 34.dp.toPx() }
     val containerPx = with(LocalDensity.current) { 110.dp.toPx() }
-    val offset = remember { Animatable(0f) }
-    val pop = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    val current by rememberUpdatedState(selectedIndex)
+    val lastIndex = values.lastIndex
+    // q 是连续的“条目位置”，整数部分表示选中项，小数表示滑动中的偏移
+    var q by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    var flingJob by remember { mutableStateOf<Job?>(null) }
+    val idx = q.roundToInt().coerceIn(0, lastIndex)
+    val pop = remember { Animatable(1f) }
     val scheme = MaterialTheme.colorScheme
-    // 换了一个数字就轻轻弹一下（M3E 空间弹簧）
+
+    // 外部改值（例如月份变化把日期收回）时同步滚轮
     LaunchedEffect(selectedIndex) {
+        if (!dragging && selectedIndex != idx) {
+            q = selectedIndex.toFloat()
+        }
+    }
+    LaunchedEffect(idx) {
+        if (idx != selectedIndex) onSelect(idx)
         pop.snapTo(0.84f)
         pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
+    }
+
+    fun jumpTo(target: Int) {
+        flingJob?.cancel()
+        flingJob = scope.launch {
+            animate(
+                initialValue = q,
+                targetValue = target.toFloat(),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+            ) { value, _ -> q = value }
+        }
+    }
+
+    val dragState = rememberDraggableState { delta ->
+        flingJob?.cancel()
+        val next = q - delta / rowPx
+        q = when {
+            next < 0f -> -minOf(-next, 0.28f)
+            next > lastIndex -> lastIndex + minOf(next - lastIndex, 0.28f)
+            else -> next
+        }
     }
     // 五格内容居中铺开：中间一格对准容器中心，上下各两格用来在拖动时无缝补位
     val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
@@ -367,48 +420,46 @@ private fun NumberWheel(
             .height(110.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(scheme.surfaceContainerHigh)
-            .pointerInput(values.size) {
-                var localIndex = 0
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        localIndex = current
-                        scope.launch { offset.stop() }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        var next = offset.value + dragAmount
-                        while (next <= -rowPx) {
-                            if (localIndex >= values.lastIndex) {
-                                next = -rowPx * 0.28f
-                                break
+            .draggable(
+                state = dragState,
+                orientation = Orientation.Vertical,
+                onDragStarted = {
+                    flingJob?.cancel()
+                    dragging = true
+                },
+                onDragStopped = { velocity ->
+                    dragging = false
+                    // 惯性：按松手速度继续滑行一段，减速度用指数衰减，最后弹簧对齐到整格
+                    flingJob = scope.launch {
+                        var vq = -velocity / rowPx
+                        if (abs(vq) > 0.25f) {
+                            var lastT = 0L
+                            while (abs(vq) > 0.3f) {
+                                val t = withFrameNanos { it }
+                                if (lastT == 0L) {
+                                    lastT = t
+                                    continue
+                                }
+                                val dt = ((t - lastT) / 1_000_000_000f).coerceAtMost(0.05f)
+                                lastT = t
+                                val next = q + vq * dt
+                                if (next < 0f || next > lastIndex) {
+                                    q = next.coerceIn(0f, lastIndex.toFloat())
+                                    break
+                                }
+                                q = next
+                                vq *= exp(-12f * dt)
                             }
-                            next += rowPx
-                            localIndex++
-                            onSelect(localIndex)
                         }
-                        while (next >= rowPx) {
-                            if (localIndex <= 0) {
-                                next = rowPx * 0.28f
-                                break
-                            }
-                            next -= rowPx
-                            localIndex--
-                            onSelect(localIndex)
-                        }
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(next) }
-                    },
-                    onDragEnd = {
-                        scope.launch {
-                            offset.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 460f))
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            offset.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 460f))
-                        }
+                        val target = q.roundToInt().coerceIn(0, lastIndex).toFloat()
+                        animate(
+                            initialValue = q,
+                            targetValue = target,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                        ) { value, _ -> q = value }
                     }
-                )
-            }
+                }
+            )
     ) {
         // 选中行的胶囊底
         Box(
@@ -428,23 +479,23 @@ private fun NumberWheel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationY = baseShift + offset.value },
+                .graphicsLayer { translationY = baseShift - (q - idx) * rowPx },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             for (slot in -2..2) {
-                val index = selectedIndex + slot
+                val index = idx + slot
                 val text = values.getOrNull(index).orEmpty()
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(34.dp)
                         .clickable(enabled = slot != 0 && index in values.indices) {
-                            if (index in values.indices) onSelect(index)
+                            if (index in values.indices) jumpTo(index)
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     val center = slot == 0
-                    val near = kotlin.math.abs(slot) == 1
+                    val near = abs(slot) == 1
                     Text(
                         text = text,
                         fontSize = if (center) 24.sp else if (near) 15.sp else 12.sp,
@@ -1337,6 +1388,8 @@ private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClos
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val clipboard = LocalClipboardManager.current
+    var confirmReset by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -1416,23 +1469,42 @@ private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClos
     }
     Spacer(Modifier.height(14.dp))
     OutlinedButton(
-        onClick = {
-            if (ScheduleStore.resetSample(context)) onToast("已恢复示例课表") else onToast("恢复失败，请重试")
-            onClose()
-        },
+        onClick = { confirmReset = true },
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("恢复示例课表") }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(
-        onClick = {
-            ScheduleStore.clearCourses()
-            onToast("课表已清空")
-            onClose()
-        },
+        onClick = { confirmClear = true },
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) { Text("清空所有课程") }
+
+    ConfirmActionDialog(
+        visible = confirmReset,
+        title = "恢复成示例课表？",
+        message = "当前全部课程、作息和调休都会被示例课表覆盖，且无法撤销。",
+        confirmLabel = "确认恢复",
+        onDismiss = { confirmReset = false },
+        onConfirm = {
+            confirmReset = false
+            if (ScheduleStore.resetSample(context)) onToast("已恢复示例课表") else onToast("恢复失败，请重试")
+            onClose()
+        }
+    )
+    ConfirmActionDialog(
+        visible = confirmClear,
+        title = "清空所有课程？",
+        message = "所有课程都会被删除，且无法恢复。",
+        confirmLabel = "确认清空",
+        onDismiss = { confirmClear = false },
+        onConfirm = {
+            confirmClear = false
+            ScheduleStore.clearCourses()
+            onToast("课表已清空")
+            onClose()
+        }
+    )
 }
 
 /* ---------- 调试弹窗 / 关于 ---------- */
@@ -1655,5 +1727,77 @@ private fun CreditRow(title: String, desc: String, url: String, context: Context
 private fun openUrl(context: Context, url: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+
+@Composable
+private fun ChangelogContent(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val sections = remember {
+        runCatching {
+            parseChangelog(context.assets.open("changelog.md").bufferedReader().use { it.readText() })
+        }.getOrDefault(emptyList())
+    }
+    SheetTitle("更新日志", "历代版本更新内容", onClose)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        sections.forEach { section ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(scheme.surfaceContainerHigh)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = section.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.primary
+                )
+                WavyDivider(
+                    modifier = Modifier.width(34.dp),
+                    color = scheme.primary.copy(alpha = 0.55f),
+                    amplitude = 1.4.dp,
+                    wavelength = 8.dp,
+                    strokeWidth = 1.6.dp
+                )
+                section.groups.forEach { group ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (group.label.isNotBlank()) {
+                            Text(
+                                text = group.label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        group.items.forEach { item ->
+                            Row {
+                                Box(
+                                    Modifier
+                                        .padding(top = 6.dp)
+                                        .size(6.dp)
+                                        .clip(OrganicShapes.cookie9)
+                                        .background(scheme.primary.copy(alpha = 0.75f))
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = item,
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    color = scheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (sections.isEmpty()) {
+            Text("读取更新日志失败。", color = scheme.onSurfaceVariant, fontSize = 13.sp)
+        }
     }
 }

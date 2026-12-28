@@ -1,5 +1,17 @@
 package com.jielu.timetable.ui
 
+import kotlinx.coroutines.launch
+
+import com.jielu.timetable.data.UpdateInfo
+
+import com.jielu.timetable.data.UpdateChecker
+
+import androidx.compose.runtime.setValue
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.runtime.mutableStateOf
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -78,6 +90,9 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var updateFound by remember { mutableStateOf<UpdateInfo?>(null) }
     val listState = rememberLazyListState()
     LaunchedEffect(listState, onScrollActive) {
         snapshotFlow { listState.isScrollInProgress }.collect { onScrollActive(it) }
@@ -397,6 +412,58 @@ fun SettingsScreen(
 
         item {
             Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 5)) {
+            Section("更新") {
+                Column {
+                    SettingRow(
+                        Icons.Filled.Refresh,
+                        if (checking) "正在检查更新…" else "检查更新",
+                        "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub 核对最新版本"
+                    ) {
+                        if (!checking) {
+                            checking = true
+                            scope.launch {
+                                val latest = UpdateChecker.fetchLatest()
+                                checking = false
+                                when {
+                                    latest == null -> onToast("检查更新失败，请检查网络后重试")
+                                    UpdateChecker.isNewer(latest.version, BuildConfig.VERSION_NAME) -> updateFound = latest
+                                    else -> onToast("已是最新版本 v${BuildConfig.VERSION_NAME}")
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("自动检查更新", fontSize = 15.sp)
+                            Text(
+                                "进入软件时自动检查一次，超时不重试",
+                                fontSize = 12.sp,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.autoCheckUpdate,
+                            onCheckedChange = {
+                                AppPrefs.setAutoCheckUpdate(it)
+                                onToast(if (it) "已开启自动检查更新" else "已关闭自动检查更新")
+                            }
+                        )
+                    }
+                    SettingRow(Icons.Filled.Refresh, "版本更新记录", "查看历代版本更新内容") {
+                        onOpen(SheetHost.Changelog)
+                    }
+                }
+            }
+            }
+        }
+
+        item {
+            Box(Modifier.fillMaxWidth().m3eScrollItem(listState, 6)) {
             Section("关于") {
                 Column {
                     Row(
@@ -407,7 +474,15 @@ fun SettingsScreen(
                             Text("节律", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                             Text("为小屏和手表而生的课程表。", fontSize = 13.sp, color = scheme.onSurfaceVariant)
                         }
-                        Text("v${BuildConfig.VERSION_NAME}", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            fontSize = 13.sp,
+                            color = scheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onOpen(SheetHost.Changelog) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                     SettingRow(Icons.Filled.Person, "关于作者", "shyoka · WorkBuddy · 由 DeepSeek 和 MiniMax 编译") {
                         onOpen(SheetHost.About)
@@ -436,10 +511,15 @@ fun SettingsScreen(
                 fontSize = 12.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .m3eScrollItem(listState, 6),
+                    .m3eScrollItem(listState, 7)
+                    .clickable { onOpen(SheetHost.Changelog) }
+                    .padding(vertical = 4.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
+    }
+    updateFound?.let { info ->
+        UpdateDialog(info = info, onDismiss = { updateFound = null })
     }
 }
 

@@ -1,5 +1,29 @@
 package com.jielu.timetable.wear.ui
 
+import com.jielu.timetable.wear.data.parseChangelog
+
+import com.jielu.timetable.wear.data.UpdateInfo
+
+import com.jielu.timetable.wear.data.UpdateChecker
+
+import kotlin.math.roundToInt
+
+import kotlin.math.exp
+
+import kotlin.math.abs
+
+import kotlinx.coroutines.Job
+
+import androidx.compose.runtime.withFrameNanos
+
+import androidx.compose.foundation.gestures.rememberDraggableState
+
+import androidx.compose.foundation.gestures.draggable
+
+import androidx.compose.foundation.gestures.Orientation
+
+import androidx.compose.animation.core.animate
+
 import kotlinx.coroutines.CoroutineStart
 
 import androidx.compose.ui.graphics.graphicsLayer
@@ -109,6 +133,8 @@ sealed interface SettingsRoute {
     data object DebugLoading : SettingsRoute
     data object DebugOverlay : SettingsRoute
     data object DebugScroll : SettingsRoute
+    data object Update : SettingsRoute
+    data object Changelog : SettingsRoute
 }
 
 @Composable
@@ -247,6 +273,8 @@ fun SettingsDetailScreen(
         SettingsRoute.DebugLoading -> DebugLoadingScreen(onBack = onBack)
         SettingsRoute.DebugOverlay -> DebugOverlayScreen(onBack = onBack)
         SettingsRoute.DebugScroll -> DebugScrollScreen(onBack = onBack)
+        SettingsRoute.Update -> UpdateScreen(onBack = onExit)
+        SettingsRoute.Changelog -> ChangelogScreen(onBack = onExit)
     }
 }
 
@@ -264,6 +292,8 @@ private fun SettingsHome(
     val source by ScheduleStore.source.collectAsState()
     val localEdited by ScheduleStore.localEdited.collectAsState()
     val settings by SettingsStore.settings.collectAsState()
+    var confirmClearEdits by remember { mutableStateOf(false) }
+    var confirmReloadSample by remember { mutableStateOf(false) }
 
     val sourceLabel = when {
         data == null -> "还没有课表"
@@ -413,10 +443,7 @@ private fun SettingsHome(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("清除本机改动") },
                     secondaryLabel = { Text("回到手机推送或导入的原样") },
-                    onClick = {
-                        ScheduleStore.resetLocalEdits()
-                        onNotice("已回到推送或导入的原样")
-                    },
+                    onClick = { confirmClearEdits = true },
                     colors = ChipDefaults.secondaryChipColors()
                 )
             }
@@ -442,16 +469,20 @@ private fun SettingsHome(
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("重新载入示例") },
-                onClick = {
-                    ScheduleStore.clear()
-                    ScheduleStore.ensureSample(context)
-                    onNotice("已重新载入示例课表")
-                },
+                onClick = { confirmReloadSample = true },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
 
         item { SectionLabel("关于") }
+        item {
+            NavChip(
+                title = "检查更新",
+                detail = "当前 v${BuildConfig.VERSION_NAME} · 手动检查 GitHub Release",
+                onClick = { onOpen(SettingsRoute.Update) }
+            )
+        }
+        item { SectionLabel("开发者") }
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -502,13 +533,40 @@ private fun SettingsHome(
                     color = JieluColors.Muted
                 )
                 Text(
-                    text = "节律 ${BuildConfig.VERSION_NAME} · MIT",
+                    text = "节律 ${BuildConfig.VERSION_NAME} · 点击查看历代更新",
                     style = MaterialTheme.typography.bodyExtraSmall,
-                    color = JieluColors.Muted
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { onOpen(SettingsRoute.Changelog) }
                 )
             }
         }
     }
+
+    ConfirmActionDialog(
+        visible = confirmClearEdits,
+        title = "清除本机改动？",
+        message = "会丢弃在本机做的修改，回到手机推送或导入时的原样，且无法撤销。",
+        confirmLabel = "确认清除",
+        onDismiss = { confirmClearEdits = false },
+        onConfirm = {
+            confirmClearEdits = false
+            ScheduleStore.resetLocalEdits()
+            onNotice("已回到推送或导入的原样")
+        }
+    )
+    ConfirmActionDialog(
+        visible = confirmReloadSample,
+        title = "重新载入示例课表？",
+        message = "当前课表会被清空并替换为示例课表，且无法撤销。",
+        confirmLabel = "确认载入",
+        onDismiss = { confirmReloadSample = false },
+        onConfirm = {
+            confirmReloadSample = false
+            ScheduleStore.clear()
+            ScheduleStore.ensureSample(context)
+            onNotice("已重新载入示例课表")
+        }
+    )
 }
 
 /* ---------- 进度条样式 ---------- */
@@ -1300,6 +1358,7 @@ private fun PeriodsScreen(
 ) {
     val periods = data?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
     var hint by remember { mutableStateOf("") }
+    var confirmRestore by remember { mutableStateOf(false) }
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1348,18 +1407,28 @@ private fun PeriodsScreen(
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("恢复默认作息") },
-                onClick = {
-                    val synced = ScheduleStore.setPeriods(LocalOverrides.DEFAULT_PERIODS)
-                    hint = "已恢复默认作息" + if (synced > 0) " · $synced 门课程同步" else ""
-                },
+                onClick = { confirmRestore = true },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
         item { BackChip("返回设置", onBack) }
     }
+
+    ConfirmActionDialog(
+        visible = confirmRestore,
+        title = "恢复默认作息？",
+        message = "所有节次时间会被重置为默认作息，绑定节次的课程会跟着调整，且无法撤销。",
+        confirmLabel = "确认恢复",
+        onDismiss = { confirmRestore = false },
+        onConfirm = {
+            confirmRestore = false
+            val synced = ScheduleStore.setPeriods(LocalOverrides.DEFAULT_PERIODS)
+            hint = "已恢复默认作息" + if (synced > 0) " · $synced 门课程同步" else ""
+        }
+    )
 }
 
-/** 上下滑动选择数字：整列跟手滚动、换项时弹一下，松手用 M3E 空间弹簧归位；也能点上下几条。 */
+/** 上下滑动选择数字：整列跟手滚动、松手带惯性滑行，换项弹一下并弹簧停稳；也能点上下几条。 */
 @Composable
 private fun WheelNumberColumn(
     range: IntRange,
@@ -1369,15 +1438,47 @@ private fun WheelNumberColumn(
 ) {
     val rowPx = with(LocalDensity.current) { 24.dp.toPx() }
     val containerPx = with(LocalDensity.current) { 82.dp.toPx() }
-    val offset = remember { Animatable(0f) }
-    val pop = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    val current by rememberUpdatedState(selected)
+    val first = range.first
+    val last = range.last
+    var q by remember { mutableFloatStateOf(selected.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    var flingJob by remember { mutableStateOf<Job?>(null) }
+    val idx = q.roundToInt().coerceIn(first, last)
+    val pop = remember { Animatable(1f) }
     val primary = MaterialTheme.colorScheme.primary
     val muted = JieluColors.Muted
+
     LaunchedEffect(selected) {
+        if (!dragging && selected != idx) {
+            q = selected.toFloat()
+        }
+    }
+    LaunchedEffect(idx) {
+        if (idx != selected) onSelect(idx)
         pop.snapTo(0.84f)
         pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
+    }
+
+    fun jumpTo(target: Int) {
+        flingJob?.cancel()
+        flingJob = scope.launch {
+            animate(
+                initialValue = q,
+                targetValue = target.toFloat(),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+            ) { value, _ -> q = value }
+        }
+    }
+
+    val dragState = rememberDraggableState { delta ->
+        flingJob?.cancel()
+        val next = q - delta / rowPx
+        q = when {
+            next < first -> first - minOf(first - next, 0.28f)
+            next > last -> last + minOf(next - last, 0.28f)
+            else -> next
+        }
     }
     val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
     Box(
@@ -1385,48 +1486,45 @@ private fun WheelNumberColumn(
             .height(82.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(JieluColors.Surface)
-            .pointerInput(range) {
-                var localIndex = 0
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        localIndex = current
-                        scope.launch { offset.stop() }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        var next = offset.value + dragAmount
-                        while (next <= -rowPx) {
-                            if (localIndex >= range.last) {
-                                next = -rowPx * 0.28f
-                                break
+            .draggable(
+                state = dragState,
+                orientation = Orientation.Vertical,
+                onDragStarted = {
+                    flingJob?.cancel()
+                    dragging = true
+                },
+                onDragStopped = { velocity ->
+                    dragging = false
+                    flingJob = scope.launch {
+                        var vq = -velocity / rowPx
+                        if (abs(vq) > 0.25f) {
+                            var lastT = 0L
+                            while (abs(vq) > 0.3f) {
+                                val t = withFrameNanos { it }
+                                if (lastT == 0L) {
+                                    lastT = t
+                                    continue
+                                }
+                                val dt = ((t - lastT) / 1_000_000_000f).coerceAtMost(0.05f)
+                                lastT = t
+                                val next = q + vq * dt
+                                if (next < first || next > last) {
+                                    q = next.coerceIn(first.toFloat(), last.toFloat())
+                                    break
+                                }
+                                q = next
+                                vq *= exp(-12f * dt)
                             }
-                            next += rowPx
-                            localIndex++
-                            onSelect(localIndex)
                         }
-                        while (next >= rowPx) {
-                            if (localIndex <= range.first) {
-                                next = rowPx * 0.28f
-                                break
-                            }
-                            next -= rowPx
-                            localIndex--
-                            onSelect(localIndex)
-                        }
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(next) }
-                    },
-                    onDragEnd = {
-                        scope.launch {
-                            offset.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 460f))
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            offset.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 460f))
-                        }
+                        val target = q.roundToInt().coerceIn(first, last).toFloat()
+                        animate(
+                            initialValue = q,
+                            targetValue = target,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                        ) { value, _ -> q = value }
                     }
-                )
-            }
+                }
+            )
     ) {
         Box(
             modifier = Modifier
@@ -1445,23 +1543,23 @@ private fun WheelNumberColumn(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationY = baseShift + offset.value },
+                .graphicsLayer { translationY = baseShift - (q - idx) * rowPx },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             for (slot in -2..2) {
-                val index = selected + slot
+                val index = idx + slot
                 val inRange = index in range
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(24.dp)
                         .clickable(enabled = slot != 0 && inRange) {
-                            if (inRange) onSelect(index)
+                            if (inRange) jumpTo(index)
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     val center = slot == 0
-                    val near = kotlin.math.abs(slot) == 1
+                    val near = abs(slot) == 1
                     Text(
                         text = if (inRange) "%02d".format(index) else "",
                         style = if (center) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyExtraSmall,
@@ -3238,5 +3336,187 @@ private fun openProfile(context: android.content.Context) {
                 android.net.Uri.parse("https://github.com/shyoka")
             ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+    }
+}
+
+
+/* ---------- 检查更新 / 更新日志 ---------- */
+
+private sealed interface UpdateUi {
+    data object Loading : UpdateUi
+    data object Latest : UpdateUi
+    data object Failed : UpdateUi
+    data class Newer(val info: UpdateInfo) : UpdateUi
+}
+
+@Composable
+private fun UpdateScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var attempt by remember { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf<UpdateUi>(UpdateUi.Loading) }
+    LaunchedEffect(attempt) {
+        state = UpdateUi.Loading
+        val latest = UpdateChecker.fetchLatest()
+        state = when {
+            latest == null -> UpdateUi.Failed
+            UpdateChecker.isNewer(latest.version, BuildConfig.VERSION_NAME) -> UpdateUi.Newer(latest)
+            else -> UpdateUi.Latest
+        }
+    }
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "检查更新", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "当前 v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        when (val now = state) {
+            UpdateUi.Loading -> item {
+                Text(
+                    text = "正在检查 GitHub 上的最新版本…",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            UpdateUi.Latest -> item {
+                Text(
+                    text = "已是最新版本",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            UpdateUi.Failed -> item {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("重新检查") },
+                    secondaryLabel = { Text("检查失败或超时，点此重试") },
+                    onClick = { attempt++ }
+                )
+            }
+            is UpdateUi.Newer -> {
+                item {
+                    Text(
+                        text = "发现新版本 v${now.info.version}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("前往 GitHub 下载") },
+                        secondaryLabel = { Text("在浏览器打开 Release 页面") },
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(now.info.url))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        },
+                        colors = ChipDefaults.primaryChipColors()
+                    )
+                }
+            }
+        }
+        item { BackChip("返回设置", onBack) }
+    }
+}
+
+@Composable
+private fun ChangelogScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val sections = remember {
+        runCatching {
+            parseChangelog(context.assets.open("changelog.md").bufferedReader().use { it.readText() })
+        }.getOrDefault(emptyList())
+    }
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "历代更新", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "节律更新日志",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        if (sections.isEmpty()) {
+            item {
+                Text(
+                    text = "读取更新日志失败",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        sections.forEach { section ->
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = section.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    section.groups.forEach { group ->
+                        if (group.label.isNotBlank()) {
+                            Text(
+                                text = group.label,
+                                style = MaterialTheme.typography.bodyExtraSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        group.items.forEach { item ->
+                            Text(
+                                text = "· $item",
+                                style = MaterialTheme.typography.bodyExtraSmall,
+                                color = JieluColors.Muted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item { BackChip("返回设置", onBack) }
     }
 }
