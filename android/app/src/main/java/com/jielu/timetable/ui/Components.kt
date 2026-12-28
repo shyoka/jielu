@@ -513,7 +513,7 @@ fun NavCapsule(
                     animationSpec = tween(160, easing = M3EEffects),
                     label = "nav-tint"
                 )
-                // 选中态：图标外圈描边淡入并轻微放大（不再倾斜旋转）
+                // 选中态：图标轻微放大并换色，不再画外圈描边
                 val ring by animateFloatAsState(
                     targetValue = if (active) 1f else 0f,
                     animationSpec = tween(320, easing = M3ESpatial),
@@ -541,21 +541,10 @@ fun NavCapsule(
                         modifier = Modifier
                             .size(26.dp)
                             .graphicsLayer {
-                                val scale = 1f + 0.08f * ring
+                                val scale = 1f + 0.06f * ring
                                 scaleX = scale
                                 scaleY = scale
-                            }
-                            .then(
-                                if (ring > 0.01f) {
-                                    Modifier.border(
-                                        width = 1.5.dp,
-                                        color = tint.copy(alpha = ring.coerceIn(0f, 1f)),
-                                        shape = CircleShape
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

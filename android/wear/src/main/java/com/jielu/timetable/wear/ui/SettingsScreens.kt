@@ -1,5 +1,9 @@
 package com.jielu.timetable.wear.ui
 
+import kotlinx.coroutines.delay
+
+import androidx.compose.runtime.derivedStateOf
+
 import com.jielu.timetable.wear.data.parseChangelog
 
 import com.jielu.timetable.wear.data.UpdateInfo
@@ -135,6 +139,7 @@ sealed interface SettingsRoute {
     data object DebugScroll : SettingsRoute
     data object Update : SettingsRoute
     data object Changelog : SettingsRoute
+    data class ChangelogDetail(val index: Int) : SettingsRoute
 }
 
 @Composable
@@ -274,7 +279,14 @@ fun SettingsDetailScreen(
         SettingsRoute.DebugOverlay -> DebugOverlayScreen(onBack = onBack)
         SettingsRoute.DebugScroll -> DebugScrollScreen(onBack = onBack)
         SettingsRoute.Update -> UpdateScreen(onBack = onExit)
-        SettingsRoute.Changelog -> ChangelogScreen(onBack = onExit)
+        SettingsRoute.Changelog -> ChangelogScreen(
+            onOpen = { onPush(SettingsRoute.ChangelogDetail(it)) },
+            onBack = onExit
+        )
+        is SettingsRoute.ChangelogDetail -> ChangelogDetailScreen(
+            index = route.index,
+            onBack = onBack
+        )
     }
 }
 
@@ -1428,7 +1440,7 @@ private fun PeriodsScreen(
     )
 }
 
-/** 上下滑动选择数字：整列跟手滚动、松手带惯性滑行，换项弹一下并弹簧停稳；也能点上下几条。 */
+/** 上下滑动选择数字：整列跟手滚动、松手带惯性滑行，停稳后轻轻弹一下；也能点上下几条。 */
 @Composable
 private fun WheelNumberColumn(
     range: IntRange,
@@ -1442,21 +1454,38 @@ private fun WheelNumberColumn(
     val first = range.first
     val last = range.last
     var q by remember { mutableFloatStateOf(selected.toFloat()) }
+    var lastReported by remember { mutableIntStateOf(selected) }
     var dragging by remember { mutableStateOf(false) }
     var flingJob by remember { mutableStateOf<Job?>(null) }
-    val idx = q.roundToInt().coerceIn(first, last)
+    val idx by remember {
+        derivedStateOf { q.roundToInt().coerceIn(first, last) }
+    }
     val pop = remember { Animatable(1f) }
     val primary = MaterialTheme.colorScheme.primary
     val muted = JieluColors.Muted
+    val latestSelected by rememberUpdatedState(selected)
 
     LaunchedEffect(selected) {
-        if (!dragging && selected != idx) {
-            q = selected.toFloat()
+        delay(80)
+        if (dragging || flingJob?.isActive == true) return@LaunchedEffect
+        val target = latestSelected
+        if (target != lastReported) {
+            lastReported = target
+            q = target.toFloat()
         }
     }
-    LaunchedEffect(idx) {
-        if (idx != selected) onSelect(idx)
-        pop.snapTo(0.84f)
+
+    fun publish(value: Float) {
+        q = value
+        val next = value.roundToInt().coerceIn(first, last)
+        if (next != lastReported) {
+            lastReported = next
+            onSelect(next)
+        }
+    }
+
+    suspend fun bounce() {
+        pop.snapTo(0.86f)
         pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
     }
 
@@ -1467,18 +1496,23 @@ private fun WheelNumberColumn(
                 initialValue = q,
                 targetValue = target.toFloat(),
                 animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-            ) { value, _ -> q = value }
+            ) { value, _ -> publish(value) }
+            bounce()
+            flingJob = null
         }
     }
 
     val dragState = rememberDraggableState { delta ->
         flingJob?.cancel()
+        flingJob = null
         val next = q - delta / rowPx
-        q = when {
-            next < first -> first - minOf(first - next, 0.28f)
-            next > last -> last + minOf(next - last, 0.28f)
-            else -> next
-        }
+        publish(
+            when {
+                next < first -> first - minOf(first - next, 0.28f)
+                next > last -> last + minOf(next - last, 0.28f)
+                else -> next
+            }
+        )
     }
     val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
     Box(
@@ -1491,6 +1525,7 @@ private fun WheelNumberColumn(
                 orientation = Orientation.Vertical,
                 onDragStarted = {
                     flingJob?.cancel()
+                    flingJob = null
                     dragging = true
                 },
                 onDragStopped = { velocity ->
@@ -1509,10 +1544,10 @@ private fun WheelNumberColumn(
                                 lastT = t
                                 val next = q + vq * dt
                                 if (next < first || next > last) {
-                                    q = next.coerceIn(first.toFloat(), last.toFloat())
+                                    publish(next.coerceIn(first.toFloat(), last.toFloat()))
                                     break
                                 }
-                                q = next
+                                publish(next)
                                 vq *= exp(-12f * dt)
                             }
                         }
@@ -1521,7 +1556,9 @@ private fun WheelNumberColumn(
                             initialValue = q,
                             targetValue = target,
                             animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                        ) { value, _ -> q = value }
+                        ) { value, _ -> publish(value) }
+                        bounce()
+                        flingJob = null
                     }
                 }
             )
@@ -3442,7 +3479,7 @@ private fun UpdateScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChangelogScreen(onBack: () -> Unit) {
+private fun ChangelogScreen(onOpen: (Int) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val sections = remember {
         runCatching {
@@ -3451,7 +3488,7 @@ private fun ChangelogScreen(onBack: () -> Unit) {
     }
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
         item {
@@ -3461,7 +3498,7 @@ private fun ChangelogScreen(onBack: () -> Unit) {
             ) {
                 Text(text = "历代更新", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "节律更新日志",
+                    text = "先选版本，再看这一版改了什么",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
@@ -3479,44 +3516,92 @@ private fun ChangelogScreen(onBack: () -> Unit) {
                 )
             }
         }
-        sections.forEach { section ->
-            item {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+        items(sections.size) { index ->
+            val section = sections[index]
+            val version = section.title.substringBefore("（").trim()
+            val date = section.title.substringAfter("—", "").trim()
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(version, maxLines = 1) },
+                secondaryLabel = { Text(if (date.isNotEmpty()) date else "点击查看该版本更新内容", maxLines = 1) },
+                onClick = { onOpen(index) }
+            )
+        }
+        item { BackChip("返回设置", onBack) }
+    }
+}
+
+@Composable
+private fun ChangelogDetailScreen(index: Int, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val sections = remember {
+        runCatching {
+            parseChangelog(context.assets.open("changelog.md").bufferedReader().use { it.readText() })
+        }.getOrDefault(emptyList())
+    }
+    val section = sections.getOrNull(index)
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = section?.title?.substringBefore("（")?.trim() ?: "更新内容",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                val date = section?.title?.substringAfter("—", "")?.trim().orEmpty()
+                if (date.isNotEmpty()) {
                     Text(
-                        text = section.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+                        text = date,
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
+                        textAlign = TextAlign.Center
                     )
-                    section.groups.forEach { group ->
-                        if (group.label.isNotBlank()) {
-                            Text(
-                                text = group.label,
-                                style = MaterialTheme.typography.bodyExtraSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        group.items.forEach { item ->
-                            Text(
-                                text = "· $item",
-                                style = MaterialTheme.typography.bodyExtraSmall,
-                                color = JieluColors.Muted,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                }
+            }
+        }
+        if (section == null) {
+            item {
+                Text(
+                    text = "读取更新日志失败",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            section.groups.forEach { group ->
+                if (group.label.isNotBlank()) {
+                    item {
+                        Text(
+                            text = group.label,
+                            style = MaterialTheme.typography.bodyExtraSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                group.items.forEach { line ->
+                    item {
+                        Text(
+                            text = "· $line",
+                            style = MaterialTheme.typography.bodyExtraSmall,
+                            color = JieluColors.Muted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
         }
-        item { BackChip("返回设置", onBack) }
+        item { BackChip("返回版本列表", onBack) }
     }
 }

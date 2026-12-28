@@ -1,5 +1,7 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.runtime.derivedStateOf
+
 import kotlin.math.roundToInt
 
 import kotlin.math.exp
@@ -59,6 +61,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -361,7 +365,7 @@ private fun PickerButton(
     }
 }
 
-/** 上下滑动选择的数字轮：整列跟着手指走，松手带惯性继续滑，换项弹一下并弹簧停稳。 */
+/** 上下滑动选择的数字轮：整列跟着手指走，松手带惯性继续滑，停稳后轻轻弹一下。 */
 @Composable
 private fun NumberWheel(
     values: List<String>,
@@ -372,24 +376,41 @@ private fun NumberWheel(
     val rowPx = with(LocalDensity.current) { 34.dp.toPx() }
     val containerPx = with(LocalDensity.current) { 110.dp.toPx() }
     val scope = rememberCoroutineScope()
+    val first = 0
     val lastIndex = values.lastIndex
     // q 是连续的“条目位置”，整数部分表示选中项，小数表示滑动中的偏移
     var q by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var lastReported by remember { mutableIntStateOf(selectedIndex) }
     var dragging by remember { mutableStateOf(false) }
     var flingJob by remember { mutableStateOf<Job?>(null) }
-    val idx = q.roundToInt().coerceIn(0, lastIndex)
+    val idx by remember {
+        derivedStateOf { q.roundToInt().coerceIn(first, lastIndex) }
+    }
     val pop = remember { Animatable(1f) }
     val scheme = MaterialTheme.colorScheme
-
-    // 外部改值（例如月份变化把日期收回）时同步滚轮
+    val latestSelected by rememberUpdatedState(selectedIndex)
+    // 父级外部改值（例如月份变化把日期收回）时同步；自己上报引起的回显不处理
     LaunchedEffect(selectedIndex) {
-        if (!dragging && selectedIndex != idx) {
-            q = selectedIndex.toFloat()
+        delay(80)
+        if (dragging || flingJob?.isActive == true) return@LaunchedEffect
+        val target = latestSelected
+        if (target != lastReported) {
+            lastReported = target
+            q = target.toFloat()
         }
     }
-    LaunchedEffect(idx) {
-        if (idx != selectedIndex) onSelect(idx)
-        pop.snapTo(0.84f)
+
+    fun publish(value: Float) {
+        q = value
+        val next = value.roundToInt().coerceIn(first, lastIndex)
+        if (next != lastReported) {
+            lastReported = next
+            onSelect(next)
+        }
+    }
+
+    suspend fun bounce() {
+        pop.snapTo(0.86f)
         pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 520f))
     }
 
@@ -400,18 +421,23 @@ private fun NumberWheel(
                 initialValue = q,
                 targetValue = target.toFloat(),
                 animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-            ) { value, _ -> q = value }
+            ) { value, _ -> publish(value) }
+            bounce()
+            flingJob = null
         }
     }
 
     val dragState = rememberDraggableState { delta ->
         flingJob?.cancel()
+        flingJob = null
         val next = q - delta / rowPx
-        q = when {
-            next < 0f -> -minOf(-next, 0.28f)
-            next > lastIndex -> lastIndex + minOf(next - lastIndex, 0.28f)
-            else -> next
-        }
+        publish(
+            when {
+                next < first -> first - minOf(first - next, 0.28f)
+                next > lastIndex -> lastIndex + minOf(next - lastIndex, 0.28f)
+                else -> next
+            }
+        )
     }
     // 五格内容居中铺开：中间一格对准容器中心，上下各两格用来在拖动时无缝补位
     val baseShift = -(2f * rowPx + rowPx / 2f - containerPx / 2f)
@@ -425,12 +451,15 @@ private fun NumberWheel(
                 orientation = Orientation.Vertical,
                 onDragStarted = {
                     flingJob?.cancel()
+                    flingJob = null
                     dragging = true
                 },
                 onDragStopped = { velocity ->
                     dragging = false
-                    // 惯性：按松手速度继续滑行一段，减速度用指数衰减，最后弹簧对齐到整格
+                    var moved = false
+                    val startIdx = q.roundToInt().coerceIn(first, lastIndex)
                     flingJob = scope.launch {
+                        moved = true
                         var vq = -velocity / rowPx
                         if (abs(vq) > 0.25f) {
                             var lastT = 0L
@@ -443,20 +472,22 @@ private fun NumberWheel(
                                 val dt = ((t - lastT) / 1_000_000_000f).coerceAtMost(0.05f)
                                 lastT = t
                                 val next = q + vq * dt
-                                if (next < 0f || next > lastIndex) {
-                                    q = next.coerceIn(0f, lastIndex.toFloat())
+                                if (next < first || next > lastIndex) {
+                                    publish(next.coerceIn(first.toFloat(), lastIndex.toFloat()))
                                     break
                                 }
-                                q = next
+                                publish(next)
                                 vq *= exp(-12f * dt)
                             }
                         }
-                        val target = q.roundToInt().coerceIn(0, lastIndex).toFloat()
+                        val target = q.roundToInt().coerceIn(first, lastIndex).toFloat()
                         animate(
                             initialValue = q,
                             targetValue = target,
                             animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                        ) { value, _ -> q = value }
+                        ) { value, _ -> publish(value) }
+                        if (moved || q.roundToInt().coerceIn(first, lastIndex) != startIdx) bounce()
+                        flingJob = null
                     }
                 }
             )
@@ -583,7 +614,7 @@ private fun TimeWheelDialog(
 }
 
 @Composable
-private fun DateWheelDialog(
+private fun CalendarDateDialog(
     title: String,
     initial: String,
     onDismiss: () -> Unit,
@@ -592,64 +623,107 @@ private fun DateWheelDialog(
     val initialDate = remember(initial) {
         runCatching { LocalDate.parse(initial) }.getOrNull() ?: LocalDate.now()
     }
-    val years = remember(initialDate) {
-        (2020..2035).toMutableList().apply {
-            if (initialDate.year !in this) add(initialDate.year)
-            sort()
-        }
-    }
-    var year by remember(initial) { mutableIntStateOf(initialDate.year) }
-    var month by remember(initial) { mutableIntStateOf(initialDate.monthValue) }
-    var day by remember(initial) { mutableIntStateOf(initialDate.dayOfMonth) }
-    val maxDay = YearMonth.of(year, month).lengthOfMonth()
-    LaunchedEffect(year, month) {
-        if (day > maxDay) day = maxDay
+    val today = remember { LocalDate.now() }
+    var month by remember(initial) { mutableStateOf(YearMonth.from(initialDate)) }
+    var selected by remember(initial) { mutableStateOf(initialDate) }
+    val scheme = MaterialTheme.colorScheme
+    val cells = remember(month) {
+        val first = month.atDay(1)
+        val leading = first.dayOfWeek.value - 1
+        List(42) { first.minusDays(leading.toLong()).plusDays(it.toLong()) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = scheme.surfaceContainerHigh,
         title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    "%04d-%02d-%02d".format(year, month, day.coerceAtMost(maxDay)),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(onClick = { month = month.minusMonths(1) }) {
+                        Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "上个月")
+                    }
+                    Text(
+                        text = "${month.year} 年 ${month.monthValue} 月",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(onClick = { month = month.plusMonths(1) }) {
+                        Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "下个月")
+                    }
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("一", "二", "三", "四", "五", "六", "日").forEach { name ->
+                        Text(
+                            text = name,
+                            fontSize = 11.sp,
+                            color = scheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                cells.chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { day ->
+                            val inMonth = YearMonth.from(day) == month
+                            val isSelected = day == selected
+                            val isToday = day == today
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(OrganicShapes.cookie9)
+                                        .then(
+                                            when {
+                                                isSelected -> Modifier.background(scheme.primary)
+                                                isToday -> Modifier.border(1.2.dp, scheme.primary, OrganicShapes.cookie9)
+                                                else -> Modifier
+                                            }
+                                        )
+                                        .clickable {
+                                            selected = day
+                                            if (!inMonth) month = YearMonth.from(day)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${day.dayOfMonth}",
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = when {
+                                            isSelected -> scheme.onPrimary
+                                            !inMonth -> scheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                            isToday -> scheme.primary
+                                            else -> scheme.onSurface
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "上下滑动选择年月日",
+                    text = "已选 ${selected.monthValue} 月 ${selected.dayOfMonth} 日 · ${weekdayCN(selected)}",
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    NumberWheel(
-                        values = years.map { "${it}年" },
-                        selectedIndex = years.indexOf(year).coerceIn(0, years.lastIndex),
-                        onSelect = { year = years[it] },
-                        modifier = Modifier.width(92.dp)
-                    )
-                    NumberWheel(
-                        values = (1..12).map { "${it}月" },
-                        selectedIndex = month - 1,
-                        onSelect = { month = it + 1 },
-                        modifier = Modifier.width(68.dp).padding(start = 4.dp)
-                    )
-                    NumberWheel(
-                        values = (1..maxDay).map { "${it}日" },
-                        selectedIndex = (day.coerceAtMost(maxDay)) - 1,
-                        onSelect = { day = it + 1 },
-                        modifier = Modifier.width(68.dp).padding(start = 4.dp)
-                    )
-                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm("%04d-%02d-%02d".format(year, month, day.coerceAtMost(maxDay))) },
+                onClick = { onConfirm(selected.toString()) },
                 shape = RoundedCornerShape(20.dp)
             ) { Text("确定") }
         },
@@ -1215,7 +1289,7 @@ private fun AdjustEditContent(
         )
     }
     dateTarget?.let { target ->
-        DateWheelDialog(
+        CalendarDateDialog(
             title = if (target == "from") {
                 if (swap) "选择原日期" else "选择放假日期"
             } else {
@@ -1369,7 +1443,7 @@ private fun TermContent(data: ScheduleData?, onToast: (String) -> Unit, onClose:
         modifier = Modifier.fillMaxWidth()
     ) { Text("保存设置") }
     if (datePick) {
-        DateWheelDialog(
+        CalendarDateDialog(
             title = "选择开学日期",
             initial = start,
             onDismiss = { datePick = false },
