@@ -49,6 +49,14 @@ object ReleaseNotes {
                 "点击版本号可查看历代版本更新内容（先选版本再看详情）",
                 "未正式发布的版本改用 1.12.0-beta1 这类测试版编号"
             )
+        ),
+        ReleaseNote(
+            versionCode = 41,
+            versionName = "1.12.0-beta2",
+            items = listOf(
+                "修复滚轮快速滑动时的卡顿与数字叠加",
+                "更新日志先列版本，点进某个版本再看详情"
+            )
         )
     )
 

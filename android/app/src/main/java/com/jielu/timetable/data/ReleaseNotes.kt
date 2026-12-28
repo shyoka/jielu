@@ -54,6 +54,15 @@ object ReleaseNotes {
                 "点击版本号可查看历代版本更新内容",
                 "未正式发布的版本改用 1.12.0-beta1 这类测试版编号"
             )
+        ),
+        ReleaseNote(
+            versionCode = 39,
+            versionName = "1.12.0-beta2",
+            items = listOf(
+                "修复滚轮快速滑动时的卡顿与数字叠加",
+                "调休、开学等年月日选择改为小日历弹窗",
+                "底部导航选中时去掉圆圈描边"
+            )
         )
     )
 
