@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** GitHub 最新 Release 的信息。 */
-data class UpdateInfo(val version: String, val url: String)
+data class UpdateInfo(val version: String, val url: String, val body: String = "")
 
 /** 检查 GitHub Release 是否有比当前更新的版本；支持 1.12.0-beta1 这种预发布号。 */
 object UpdateChecker {
@@ -27,11 +27,12 @@ object UpdateChecker {
                 setRequestProperty("User-Agent", "jielu-android")
             }
             if (conn.responseCode !in 200..299) return@withContext null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
+            val responseBody = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(responseBody)
             val tag = json.optString("tag_name").trim().removePrefix("v").trim()
             val url = json.optString("html_url").trim()
-            if (tag.isEmpty() || url.isEmpty()) null else UpdateInfo(tag, url)
+            val releaseBody = json.optString("body")
+            if (tag.isEmpty() || url.isEmpty()) null else UpdateInfo(tag, url, releaseBody)
         } catch (_: Exception) {
             null
         } finally {

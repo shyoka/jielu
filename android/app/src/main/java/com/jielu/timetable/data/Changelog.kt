@@ -1,13 +1,26 @@
 package com.jielu.timetable.data
 
 data class ChangelogGroup(val label: String, val items: List<String>)
-data class ChangelogSection(val title: String, val groups: List<ChangelogGroup>)
+
+data class ChangelogSection(
+    val version: String,
+    /** 双端 / 手机 / 手表 */
+    val platform: String,
+    val date: String,
+    /** 编译所用的 AI：1.8.0 是 MiniMax，其余为 DeepSeek */
+    val compiler: String,
+    val groups: List<ChangelogGroup>
+)
+
+/** 1.8.0 由 MiniMax 编译，其余版本由 DeepSeek 编译。 */
+fun aiCompilerOf(version: String): String =
+    if (version.trim() == "1.8.0") "MiniMax" else "DeepSeek"
 
 /** 把随包的 changelog.md 解析成「版本 → 分组 → 条目」，用于查看历代更新内容。 */
 fun parseChangelog(raw: String): List<ChangelogSection> {
     val sections = mutableListOf<ChangelogSection>()
     val groups = mutableListOf<ChangelogGroup>()
-    var title: String? = null
+    var rawTitle: String? = null
     var label = ""
     val items = mutableListOf<String>()
 
@@ -19,8 +32,25 @@ fun parseChangelog(raw: String): List<ChangelogSection> {
     }
     fun flushSection() {
         flushGroup()
+        val title = rawTitle
         if (title != null && groups.isNotEmpty()) {
-            sections.add(ChangelogSection(title!!, groups.toList()))
+            val platform = when {
+                title.contains("双端") || (title.contains("手表") && title.contains("手机")) -> "双端"
+                title.contains("手表") -> "手表"
+                title.contains("手机") -> "手机"
+                else -> "通用"
+            }
+            val version = title.substringBefore("（").substringBefore("(").substringBefore("—").trim()
+            val date = title.substringAfter("—", "").trim()
+            sections.add(
+                ChangelogSection(
+                    version = version,
+                    platform = platform,
+                    date = date,
+                    compiler = aiCompilerOf(version),
+                    groups = groups.toList()
+                )
+            )
         }
         groups.clear()
     }
@@ -33,7 +63,7 @@ fun parseChangelog(raw: String): List<ChangelogSection> {
         when {
             line.startsWith("## ") -> {
                 flushSection()
-                title = line.removePrefix("## ").trim()
+                rawTitle = line.removePrefix("## ").trim()
                 label = ""
             }
             line.startsWith("### ") -> {
@@ -50,4 +80,26 @@ fun parseChangelog(raw: String): List<ChangelogSection> {
     }
     flushSection()
     return sections
+}
+
+/** 把 GitHub Release 的 markdown 正文清理成适合界面展示的纯文本行。 */
+fun cleanReleaseBody(body: String): List<String> {
+    if (body.isBlank()) return emptyList()
+    val out = mutableListOf<String>()
+    body.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        if (line.isEmpty()) return@forEach
+        val cleaned = when {
+            line.startsWith("### ") -> line.removePrefix("### ").trim()
+            line.startsWith("## ") -> line.removePrefix("## ").trim()
+            line.startsWith("# ") -> line.removePrefix("# ").trim()
+            line.startsWith("- ") -> "· " + line.removePrefix("- ").trim()
+            else -> line
+        }.replace("**", "")
+            .replace("`", "")
+            .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+            .trim()
+        if (cleaned.isNotEmpty()) out.add(cleaned)
+    }
+    return out
 }

@@ -1825,12 +1825,46 @@ private fun ChangelogContent(onClose: () -> Unit) {
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = section.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.primary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = section.version,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.primary
+                    )
+                    if (section.platform.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(scheme.primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(section.platform, fontSize = 10.sp, color = scheme.primary)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(scheme.secondaryContainer)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${section.compiler} 编译",
+                            fontSize = 10.sp,
+                            color = scheme.onSecondaryContainer
+                        )
+                    }
+                }
+                if (section.date.isNotBlank()) {
+                    Text(
+                        text = section.date,
+                        fontSize = 11.sp,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
                 WavyDivider(
                     modifier = Modifier.width(34.dp),
                     color = scheme.primary.copy(alpha = 0.55f),

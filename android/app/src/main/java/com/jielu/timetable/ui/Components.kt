@@ -1,5 +1,13 @@
 package com.jielu.timetable.ui
 
+import com.jielu.timetable.data.cleanReleaseBody
+
+import androidx.compose.foundation.layout.heightIn
+
+import androidx.compose.foundation.verticalScroll
+
+import androidx.compose.foundation.rememberScrollState
+
 import com.jielu.timetable.data.UpdateInfo
 
 import com.jielu.timetable.BuildConfig
@@ -924,6 +932,7 @@ fun ConfirmActionDialog(
 fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val lines = remember(info.body) { cleanReleaseBody(info.body) }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
@@ -946,6 +955,25 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
+                if (lines.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 230.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        lines.forEachIndexed { index, line ->
+                            Text(
+                                text = line,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = if (index == lines.lastIndex) 0.dp else 5.dp)
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

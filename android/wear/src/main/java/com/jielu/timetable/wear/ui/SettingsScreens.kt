@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 
 import androidx.compose.runtime.derivedStateOf
 
+import com.jielu.timetable.wear.data.cleanReleaseBody
 import com.jielu.timetable.wear.data.parseChangelog
 
 import com.jielu.timetable.wear.data.UpdateInfo
@@ -3400,6 +3401,8 @@ private fun UpdateScreen(onBack: () -> Unit) {
             else -> UpdateUi.Latest
         }
     }
+    val updateBody = (state as? UpdateUi.Newer)?.info?.body.orEmpty()
+    val updateLines = remember(updateBody) { cleanReleaseBody(updateBody) }
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -3452,6 +3455,15 @@ private fun UpdateScreen(onBack: () -> Unit) {
                         text = "发现新版本 v${now.info.version}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                items(updateLines.size) { index ->
+                    Text(
+                        text = updateLines[index],
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = JieluColors.Muted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -3518,12 +3530,17 @@ private fun ChangelogScreen(onOpen: (Int) -> Unit, onBack: () -> Unit) {
         }
         items(sections.size) { index ->
             val section = sections[index]
-            val version = section.title.substringBefore("（").trim()
-            val date = section.title.substringAfter("—", "").trim()
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(version, maxLines = 1) },
-                secondaryLabel = { Text(if (date.isNotEmpty()) date else "点击查看该版本更新内容", maxLines = 1) },
+                label = { Text("${section.version} · ${section.platform}", maxLines = 1) },
+                secondaryLabel = {
+                    Text(
+                        text = listOf(section.date, "${section.compiler} 编译")
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
+                        maxLines = 1
+                    )
+                },
                 onClick = { onOpen(index) }
             )
         }
@@ -3551,17 +3568,24 @@ private fun ChangelogDetailScreen(index: Int, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = section?.title?.substringBefore("（")?.trim() ?: "更新内容",
+                    text = section?.version ?: "更新内容",
                     style = MaterialTheme.typography.titleSmall
                 )
-                val date = section?.title?.substringAfter("—", "")?.trim().orEmpty()
-                if (date.isNotEmpty()) {
+                if (section != null) {
                     Text(
-                        text = date,
+                        text = "${section.platform} · ${section.compiler} 编译",
                         style = MaterialTheme.typography.bodyExtraSmall,
-                        color = JieluColors.Muted,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
                     )
+                    if (section.date.isNotBlank()) {
+                        Text(
+                            text = section.date,
+                            style = MaterialTheme.typography.bodyExtraSmall,
+                            color = JieluColors.Muted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
