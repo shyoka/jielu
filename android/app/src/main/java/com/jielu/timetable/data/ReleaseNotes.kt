@@ -102,6 +102,13 @@ object ReleaseNotes {
             items = listOf(
                 "底部弹层按原方式弹出，上滑可慢慢拉成全屏；进入全屏后像二级页面一样锁定，下滑不会收起或露出上一界面"
             )
+        ),
+        ReleaseNote(
+            versionCode = 47,
+            versionName = "1.13.0-beta7",
+            items = listOf(
+                "加载动画拖尾改为与圆点等粗同色，每 2 秒快速变长后慢慢恢复原长"
+            )
         )
     )
 

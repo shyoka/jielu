@@ -1,5 +1,7 @@
 package com.jielu.timetable.wear.ui
 
+import androidx.compose.animation.core.keyframes
+
 import androidx.lifecycle.LifecycleEventObserver
 
 import androidx.lifecycle.Lifecycle
@@ -426,7 +428,7 @@ fun ProgressRing(
     }
 }
 
-/** M3E 圆点轨道加载：一个实心圆点绕透明圆轨道旋转，身后带渐隐拖尾。 */
+/** M3E 圆点轨道加载：实心圆点绕透明圆轨道旋转，拖尾与圆等粗、同色，长度周期性加快变长再慢慢恢复。 */
 @Composable
 fun LoadingRing(
     modifier: Modifier = Modifier,
@@ -441,32 +443,37 @@ fun LoadingRing(
         animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing)),
         label = "orbit"
     )
+    val tailFactor by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = 2000
+                1f at 0
+                1.9f at 260 using CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                1f at 2000 using CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+            }
+        ),
+        label = "tail"
+    )
     Canvas(modifier = modifier.size(diameter)) {
-        val half = min(size.width, size.height) / 2f
+        val minDim = min(size.width, size.height)
+        val half = minDim / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = half * 0.68f
-        val strokeW = min(size.width, size.height) * 0.17f
+        val radius = half * 0.64f
+        val dotD = minDim * 0.19f
+        val dotR = dotD / 2f
         val head = turn * 2f * PI.toFloat()
-        val trail = 2.0f
-        val segments = 32
-        for (i in 0 until segments) {
-            val frac = 1f - i / segments.toFloat()
-            val start = head - trail * (i + 1) / segments
-            val span = trail / segments * 1.08f
-            drawArc(
-                color = accent.copy(alpha = frac * frac * 0.92f),
-                startAngle = Math.toDegrees(start.toDouble()).toFloat(),
-                sweepAngle = Math.toDegrees(span.toDouble()).toFloat(),
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2f, radius * 2f),
-                style = Stroke(
-                    width = strokeW * (0.45f + 0.55f * frac),
-                    cap = StrokeCap.Round
-                )
-            )
-        }
-        val dotR = strokeW * 0.62f
+        val tailAngle = 2.0f * tailFactor
+        drawArc(
+            color = accent,
+            startAngle = Math.toDegrees((head - tailAngle).toDouble()).toFloat(),
+            sweepAngle = Math.toDegrees(tailAngle.toDouble()).toFloat(),
+            useCenter = false,
+            topLeft = Offset(center.x - radius, center.y - radius),
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(width = dotD, cap = StrokeCap.Round)
+        )
         drawCircle(
             color = accent,
             radius = dotR,

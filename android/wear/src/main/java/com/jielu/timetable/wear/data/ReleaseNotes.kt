@@ -100,6 +100,13 @@ object ReleaseNotes {
             items = listOf(
                 "同步版本号；本次改动主要在手机端底部弹层手势"
             )
+        ),
+        ReleaseNote(
+            versionCode = 49,
+            versionName = "1.13.0-beta7",
+            items = listOf(
+                "加载动画拖尾改为与圆点等粗同色，每 2 秒快速变长后慢慢恢复原长"
+            )
         )
     )
 
