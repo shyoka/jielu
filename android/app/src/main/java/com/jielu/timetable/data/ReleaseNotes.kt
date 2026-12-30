@@ -134,6 +134,13 @@ object ReleaseNotes {
                 "调试中心新增崩溃测试，可模拟错误卡死跳转错误报告页",
                 "加固底部弹层上滑手势并记录最近操作日志"
             )
+        ),
+        ReleaseNote(
+            versionCode = 51,
+            versionName = "1.13.0-beta11",
+            items = listOf(
+                "回滚底部弹层：移除自定义上滑全屏手势，恢复为原来的弹出方式，修复上滑时卡死/闪退"
+            )
         )
     )
 

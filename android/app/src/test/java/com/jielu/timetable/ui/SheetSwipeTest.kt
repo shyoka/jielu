@@ -1,7 +1,7 @@
 package com.jielu.timetable.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,7 +33,8 @@ class SheetSwipeTest {
             }
         }
         compose.waitForIdle()
-        compose.onRoot().performTouchInput {
+        // 弹层现在是独立的 ModalBottomSheet 窗口，直接在可滚动的弹层内容上滑
+        compose.onAllNodes(hasScrollAction())[0].performTouchInput {
             swipe(
                 start = androidx.compose.ui.geometry.Offset(centerX, bottom * 0.85f),
                 end = androidx.compose.ui.geometry.Offset(centerX, top + 20f),
