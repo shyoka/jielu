@@ -156,6 +156,7 @@ import com.jielu.timetable.BuildConfig
 import com.jielu.timetable.data.Adjustment
 import com.jielu.timetable.data.AppPrefs
 import com.jielu.timetable.data.Course
+import com.jielu.timetable.data.CrashCenter
 import com.jielu.timetable.data.Period
 import com.jielu.timetable.data.ScheduleData
 import com.jielu.timetable.data.ScheduleStore
@@ -234,7 +235,7 @@ fun SheetLayer(
             val corner = 28f * (1f - progress)
             val heightModifier = if (progress > 0f && naturalPx > 0) {
                 val h = naturalPx + (fullPx - naturalPx) * progress
-                Modifier.height(with(density) { h.toDp() })
+                if (h.isFinite() && h > 0f) Modifier.height(with(density) { h.toDp() }) else Modifier
             } else {
                 Modifier
             }
@@ -249,6 +250,7 @@ fun SheetLayer(
                     // 在 Initial 阶段只接管向上的竖滑：慢慢把弹层拉成全屏。
                     // 到过全屏（expand=1）后完全不再接管，交给内容自己滚动，也绝不下滑退回。
                     .pointerInput(Unit) {
+                        runCatching {
                         awaitEachGesture {
                             val down = awaitFirstDown(
                                 requireUnconsumed = false,
@@ -266,9 +268,10 @@ fun SheetLayer(
                                 if (!tracking) {
                                     totalDy += dy
                                     if (abs(totalDy) > slop) {
-                                        if (fullPx <= naturalPx) break
+                                        if (!fullPx.isFinite() || fullPx <= naturalPx) break
                                         if (totalDy < 0f) {
                                             tracking = true
+                                            CrashCenter.log("底部弹层开始上滑展开")
                                             change.consume()
                                             expand = (expand - totalDy / (fullPx - naturalPx)).coerceIn(0f, 1f)
                                         } else if (expand > 0f) {
@@ -298,6 +301,7 @@ fun SheetLayer(
                                 }
                             }
                         }
+                        }.onFailure { CrashCenter.log("上滑手势异常：${it.javaClass.simpleName}: ${it.message}") }
                     }
             ) {
                 // 拖动手柄
@@ -1753,9 +1757,12 @@ private fun DebugContent(
     val also: (String) -> Unit = { message ->
         onNotify(message)
     }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showWheel by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
     var deleteDemo by remember { mutableStateOf("示例课程（左滑试一下）") }
+    var crashing by remember { mutableStateOf(false) }
     SheetTitle("调试中心", "动画实验室与交互测试", onClose)
     Text(
         "下面这些只播动画、测试交互或改引导，不会改动课表数据。",
@@ -1829,6 +1836,24 @@ private fun DebugContent(
     DebugRow("重看新手引导", "颜色 → 进度条样式 → 隐藏上完的课") {
         onClose()
         AppPrefs.resetOnboarding()
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Text("异常测试", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+    Spacer(Modifier.height(6.dp))
+    DebugRow(
+        if (crashing) "正在模拟卡死…" else "崩溃测试",
+        "模拟错误卡死，然后取消页面渲染并跳转错误报告"
+    ) {
+        if (!crashing) {
+            crashing = true
+            CrashCenter.log("调试中心：点击崩溃测试")
+            scope.launch {
+                delay(800)
+                onClose()
+                CrashCenter.simulateCrash(context)
+            }
+        }
     }
 
     if (showWheel) {

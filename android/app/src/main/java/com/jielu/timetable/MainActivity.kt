@@ -11,6 +11,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.jielu.timetable.data.AppPrefs
+import com.jielu.timetable.data.CrashCenter
 import com.jielu.timetable.data.ScheduleStore
 import com.jielu.timetable.ui.JieluApp
 import java.io.ByteArrayOutputStream
@@ -30,10 +31,22 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
+        CrashCenter.install(this)
+        CrashCenter.log("启动 节律 ${com.jielu.timetable.BuildConfig.VERSION_NAME}")
         ScheduleStore.init(this)
         AppPrefs.init(this)
         importFromIntent(intent)
         setContent { JieluApp() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        CrashCenter.log("界面回到前台")
+    }
+
+    override fun onPause() {
+        CrashCenter.log("界面退到后台")
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import com.jielu.timetable.BuildConfig
 import com.jielu.timetable.data.AppPrefs
 import com.jielu.timetable.data.Course
+import com.jielu.timetable.data.CrashCenter
 import com.jielu.timetable.data.CourseState
 import com.jielu.timetable.data.ScheduleData
 import com.jielu.timetable.data.ScheduleStore
@@ -104,6 +105,18 @@ fun JieluApp() {
         "dark" -> true
         "light" -> false
         else -> systemDark
+    }
+
+    val crashReport by CrashCenter.report.collectAsState()
+    val crashNow = crashReport
+    if (crashNow != null) {
+        // 出现错误时取消所有页面渲染，只显示错误报告页
+        JieluTheme(Palettes.byKey(prefs.palette), dark, prefs.dynamicColor) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                CrashReportScreen(crashNow)
+            }
+        }
+        return
     }
 
     var page by rememberSaveable { mutableIntStateOf(0) }

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import com.jielu.timetable.wear.data.CrashCenter
 import com.jielu.timetable.wear.data.ScheduleStore
 import com.jielu.timetable.wear.data.SettingsStore
 import java.io.ByteArrayOutputStream
@@ -27,6 +28,8 @@ class MainActivity : ComponentActivity() {
         // 这里主动隐藏，避免顶部一直挂着应用名。
         actionBar?.hide()
         window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+        CrashCenter.install(this)
+        CrashCenter.log("启动 节律 ${com.jielu.timetable.wear.BuildConfig.VERSION_NAME}")
         SettingsStore.init(this)
         // 只挂上 context，真正的读盘与 JSON 解析在 IO 线程做，
         // 首帧不必等课表解析完再画
@@ -35,6 +38,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             WearApp()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        CrashCenter.log("界面回到前台")
+    }
+
+    override fun onPause() {
+        CrashCenter.log("界面退到后台")
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {

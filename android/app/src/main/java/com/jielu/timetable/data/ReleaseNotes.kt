@@ -125,6 +125,15 @@ object ReleaseNotes {
             items = listOf(
                 "修复底部弹层上滑展开时闪退的问题"
             )
+        ),
+        ReleaseNote(
+            versionCode = 50,
+            versionName = "1.13.0-beta10",
+            items = listOf(
+                "新增错误报告页：闪退后下次启动查看错误日志，可复制报告、退出或清除恢复正常",
+                "调试中心新增崩溃测试，可模拟错误卡死跳转错误报告页",
+                "加固底部弹层上滑手势并记录最近操作日志"
+            )
         )
     )
 

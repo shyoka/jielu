@@ -1,5 +1,9 @@
 package com.jielu.timetable.wear.ui
 
+import kotlinx.coroutines.delay
+
+import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.foundation.layout.size
 
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import com.jielu.timetable.wear.data.CrashCenter
 import com.jielu.timetable.wear.data.SettingsStore
 
 private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -62,6 +67,9 @@ private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 @Composable
 fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
     val settings by SettingsStore.settings.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var crashing by remember { mutableStateOf(false) }
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -178,6 +186,26 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 label = { Text("重看新手引导") },
                 secondaryLabel = { Text("立刻再走一遍：鱼眼 → 进度条样式") },
                 onClick = { SettingsStore.resetHint() },
+                colors = ChipDefaults.secondaryChipColors()
+            )
+        }
+
+        item { SectionLabel("异常测试") }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (crashing) "正在模拟卡死…" else "崩溃测试") },
+                secondaryLabel = { Text("模拟错误卡死并跳转错误报告") },
+                onClick = {
+                    if (!crashing) {
+                        crashing = true
+                        CrashCenter.log("调试中心：点击崩溃测试")
+                        scope.launch {
+                            delay(800)
+                            CrashCenter.simulateCrash(context)
+                        }
+                    }
+                },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }

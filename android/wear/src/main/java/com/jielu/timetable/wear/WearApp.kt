@@ -53,10 +53,12 @@ import androidx.wear.compose.material3.PagerScaffoldDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import com.jielu.timetable.wear.data.Course
+import com.jielu.timetable.wear.data.CrashCenter
 import com.jielu.timetable.wear.data.ScheduleStore
 import com.jielu.timetable.wear.data.SettingsStore
 import com.jielu.timetable.wear.ui.AgendaScreen
 import com.jielu.timetable.wear.ui.Chip
+import com.jielu.timetable.wear.ui.CrashReportScreen
 import com.jielu.timetable.wear.ui.ChipDefaults
 import com.jielu.timetable.wear.ui.CalendarScreen
 import com.jielu.timetable.wear.ui.CourseDetailScreen
@@ -95,6 +97,17 @@ private sealed interface OverlayScreen {
 @Composable
 fun WearApp() {
     val settings by SettingsStore.settings.collectAsState()
+    val crashReport by CrashCenter.report.collectAsState()
+    val crashNow = crashReport
+    if (crashNow != null) {
+        // 出现错误时取消所有页面渲染，只显示错误报告页
+        JieluWearTheme(settings.palette) {
+            Box(Modifier.fillMaxSize().background(JieluColors.Background)) {
+                CrashReportScreen(crashNow)
+            }
+        }
+        return
+    }
     JieluWearTheme(settings.palette) {
         // 列表鱼眼是否生效由设置统一提供：方屏默认关、圆屏默认开，可在设置 / 引导里改
         CompositionLocalProvider(LocalFisheye provides settings.fisheye) {

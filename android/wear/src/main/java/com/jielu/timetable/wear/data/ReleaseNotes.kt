@@ -121,6 +121,14 @@ object ReleaseNotes {
             items = listOf(
                 "同步版本号；修复主要在手机端底部弹层"
             )
+        ),
+        ReleaseNote(
+            versionCode = 52,
+            versionName = "1.13.0-beta10",
+            items = listOf(
+                "新增错误报告页：闪退后下次启动查看错误日志，可退出或清除恢复",
+                "调试中心新增崩溃测试，可模拟错误卡死跳转错误报告页"
+            )
         )
     )
 
