@@ -1,5 +1,23 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+
+import androidx.compose.ui.input.pointer.positionChange
+
+import androidx.compose.ui.input.pointer.PointerEventPass
+
+import androidx.compose.foundation.layout.systemBarsPadding
+
+import androidx.compose.foundation.layout.fillMaxSize
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
+import androidx.compose.foundation.interaction.MutableInteractionSource
+
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
 import androidx.compose.runtime.snapshotFlow
 
 import androidx.compose.material3.SheetValue
@@ -162,7 +180,6 @@ sealed interface SheetHost {
     data object AboutHub : SheetHost
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SheetLayer(
     sheet: SheetHost?,
@@ -177,20 +194,8 @@ fun SheetLayer(
     if (sheet == null) return
     val data by ScheduleStore.data.collectAsState()
     val prefs by AppPrefs.prefs.collectAsState()
-    // 保持原来的弹出方式；全屏后锁住，下滑不再收起或露出上一界面（用关闭按钮或返回键关闭）
-    val sheetLock = remember { mutableStateOf(false) }
-    val sheetConfirm = remember {
-        { target: SheetValue -> !(sheetLock.value && target != SheetValue.Expanded) }
-    }
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = sheetConfirm
-    )
-    LaunchedEffect(sheetState) {
-        snapshotFlow { sheetState.currentValue }.collect { value ->
-            if (value == SheetValue.Expanded) sheetLock.value = true
-        }
-    }
+    val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     // 底部弹层盖在主界面之上，主界面的提示条会被它挡住；这里放一条弹层自己的提示
     var notice by remember { mutableStateOf("") }
     LaunchedEffect(notice) {
@@ -203,20 +208,123 @@ fun SheetLayer(
         notice = message
         onToast(message)
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        BackHandler(enabled = true) { onDismiss() }
-        Column(
+
+    // 0 = 原来的底部弹层高度（最高 620dp）；1 = 全屏二级页形态（锁定，不能再下滑）
+    var expand by remember { mutableFloatStateOf(0f) }
+    var naturalPx by remember { mutableIntStateOf(0) }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, tween(220, easing = M3EEffects))
+    }
+    BackHandler(enabled = true) { onDismiss() }
+
+    Box(Modifier.fillMaxSize()) {
+        // 遮罩：只有还没进入全屏时点一下可以关闭
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 620.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .fillMaxSize()
+                .graphicsLayer { alpha = appear.value }
+                .background(Color.Black.copy(alpha = 0.32f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { if (expand < 0.5f) onDismiss() }
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
         ) {
+            val fullPx = constraints.maxHeight.toFloat()
+            val density = LocalDensity.current
+            val corner = (28f * (1f - expand)).coerceAtLeast(0f)
+            val heightModifier = if (expand > 0f && naturalPx > 0) {
+                val h = naturalPx + (fullPx - naturalPx) * expand
+                Modifier.height(with(density) { h.toDp() })
+            } else {
+                Modifier
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(heightModifier)
+                    .graphicsLayer { translationY = (1f - appear.value) * fullPx }
+                    .clip(RoundedCornerShape(topStart = corner.dp, topEnd = corner.dp))
+                    .background(scheme.surfaceContainerLow)
+                    // 在 Initial 阶段只接管向上的竖滑：慢慢把弹层拉成全屏。
+                    // 到过全屏（expand=1）后完全不再接管，交给内容自己滚动，也绝不下滑退回。
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            if (expand >= 1f) return@awaitEachGesture
+                            var tracking = false
+                            var totalDy = 0f
+                            val slop = viewConfiguration.touchSlop
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                val dy = change.positionChange().y
+                                if (!tracking) {
+                                    totalDy += dy
+                                    if (abs(totalDy) > slop) {
+                                        if (fullPx <= naturalPx) break
+                                        if (totalDy < 0f) {
+                                            tracking = true
+                                            change.consume()
+                                            expand = (expand - totalDy / (fullPx - naturalPx)).coerceIn(0f, 1f)
+                                        } else if (expand > 0f) {
+                                            tracking = true
+                                            change.consume()
+                                            expand = (expand - totalDy / (fullPx - naturalPx)).coerceIn(0f, 1f)
+                                        } else {
+                                            // 正常高度的下滑交给内容滚动
+                                            break
+                                        }
+                                    }
+                                } else {
+                                    change.consume()
+                                    if (fullPx > naturalPx) {
+                                        expand = (expand - dy / (fullPx - naturalPx)).coerceIn(0f, 1f)
+                                    }
+                                }
+                            }
+                            if (tracking) {
+                                val target = if (expand >= 0.22f) 1f else 0f
+                                scope.launch {
+                                    animate(
+                                        initialValue = expand,
+                                        targetValue = target,
+                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f)
+                                    ) { value, _ -> expand = value }
+                                }
+                            }
+                        }
+                    }
+            ) {
+                // 拖动手柄
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(scheme.outlineVariant)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (expand > 0f) Modifier.fillMaxHeight() else Modifier.heightIn(max = 620.dp))
+                        .onSizeChanged { if (expand == 0f) naturalPx = it.height }
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 20.dp, bottom = 28.dp)
+                ) {
             when (sheet) {
                 is SheetHost.CourseDetail -> CourseDetailContent(
                     course = sheet.course,
@@ -296,6 +404,8 @@ fun SheetLayer(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+                }
             }
         }
     }

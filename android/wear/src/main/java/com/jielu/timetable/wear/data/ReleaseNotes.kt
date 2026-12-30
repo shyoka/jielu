@@ -93,6 +93,13 @@ object ReleaseNotes {
                 "加载动画改为圆点绕透明圆轨道旋转，带渐隐拖尾",
                 "新增蜜桃、樱粉、燕麦、薄荷等 M3E 柔和全局配色"
             )
+        ),
+        ReleaseNote(
+            versionCode = 48,
+            versionName = "1.13.0-beta6",
+            items = listOf(
+                "同步版本号；本次改动主要在手机端底部弹层手势"
+            )
         )
     )
 
