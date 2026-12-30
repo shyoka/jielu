@@ -150,11 +150,10 @@ private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
 }
 
 /**
- * Material 3 Expressive 风格的不规则空心加载指示器。
+ * Material 3 Expressive 风格的不规则实心加载指示器。
  *
- * 轮廓在圆、圆角方形、三角形、五边形、六边形之间切换，每次切换单独播一段
- * 慢到快的曲线（每段曲线还各不相同）；图形只画空心描边，再用一段高亮线条
- * 绕着边框循环奔跑。全部用 Canvas 画，没有额外的布局节点。
+ * 实心轮廓在圆、圆角方形、三角形、五边形、六边形之间切换；平时缓慢旋转，
+ * 每过 1 秒快速旋转一整圈并同时变形到下一个形状。全部用 Canvas 画。
  */
 @Composable
 fun ExpressiveLoading(
@@ -163,37 +162,36 @@ fun ExpressiveLoading(
     size: Dp = 34.dp
 ) {
     val morph = remember { Animatable(0f) }
+    val quickSpin = remember { Animatable(0f) }
     var shapeIndex by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         var step = 0
         while (true) {
-            shapeIndex = step % LOADING_SHAPES
+            delay(1000)
+            val next = (shapeIndex + 1) % LOADING_SHAPES
             morph.snapTo(0f)
-            // 每个形状停一下，再用这一段自己的曲线切换到下一个形状
-            delay(300)
+            quickSpin.snapTo(0f)
+            val spinJob = launch {
+                quickSpin.animateTo(1f, tween(420, easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
+            }
             morph.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 560,
+                    durationMillis = 420,
                     easing = ShapeEasings[step % ShapeEasings.size]
                 )
             )
+            spinJob.join()
+            shapeIndex = next
             step++
         }
     }
-    val lineTransition = rememberInfiniteTransition(label = "m3e-loading-line")
-    val lineTurn by lineTransition.animateFloat(
+    val baseTransition = rememberInfiniteTransition(label = "m3e-loading-slow")
+    val baseSpin by baseTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
-        label = "line"
-    )
-    val spinTransition = rememberInfiniteTransition(label = "m3e-loading-spin")
-    val spin by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing)),
-        label = "spin"
+        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)),
+        label = "base-spin"
     )
     Canvas(modifier.size(size)) {
         val half = this.size.minDimension / 2f
@@ -202,41 +200,19 @@ fun ExpressiveLoading(
         val shapeB = (shapeIndex + 1) % LOADING_SHAPES
         val progress = morph.value.coerceIn(0f, 1f)
         val base = half * 0.72f
-        val strokeW = this.size.minDimension * 0.09f
         val steps = 72
-        val points = Array(steps) { i ->
+        val outline = Path()
+        for (i in 0 until steps) {
             val angle = i / steps.toFloat() * 2f * PI.toFloat()
             val a = loadingShapePoint(shapeA, angle, base)
             val b = loadingShapePoint(shapeB, angle, base)
-            Offset(a.x + (b.x - a.x) * progress, a.y + (b.y - a.y) * progress)
+            val x = center.x + a.x + (b.x - a.x) * progress
+            val y = center.y + a.y + (b.y - a.y) * progress
+            if (i == 0) outline.moveTo(x, y) else outline.lineTo(x, y)
         }
-        rotate(spin * 360f, pivot = center) {
-            // 空心轮廓
-            val outline = Path()
-            points.forEachIndexed { i, p ->
-                if (i == 0) outline.moveTo(center.x + p.x, center.y + p.y)
-                else outline.lineTo(center.x + p.x, center.y + p.y)
-            }
-            outline.close()
-            drawPath(
-                outline,
-                color.copy(alpha = 0.24f),
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            // 绕着边框跑的加载线条
-            val head = (lineTurn * steps).toInt()
-            val tailLength = (steps * 0.28f).toInt().coerceAtLeast(3)
-            val running = Path()
-            for (k in 0..tailLength) {
-                val p = points[(head + k) % steps]
-                if (k == 0) running.moveTo(center.x + p.x, center.y + p.y)
-                else running.lineTo(center.x + p.x, center.y + p.y)
-            }
-            drawPath(
-                running,
-                color,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
+        outline.close()
+        rotate(baseSpin * 360f + quickSpin.value * 360f, pivot = center) {
+            drawPath(outline, color)
         }
     }
 }
@@ -650,7 +626,7 @@ fun WavyDivider(
 /** Typecho 主题里的 M3E 空间弹簧：0.34, 1.32, 0.64, 1；颜色/状态用 effects 曲线。 */
 internal val M3ESpatial = CubicBezierEasing(0.34f, 1.32f, 0.64f, 1f)
 internal val M3EEffects = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private val M3ESwipeSettle = tween<Float>(durationMillis = 430, easing = M3ESpatial)
+private val M3ESwipeSettle = tween<Float>(durationMillis = 320, easing = M3ESpatial)
 
 /**
  * 手机端列表行的左滑操作，按 Material3Expressive--Typecho 的语言重做：

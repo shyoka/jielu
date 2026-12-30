@@ -150,6 +150,14 @@ sealed interface SettingsRoute {
     data object DebugLoading : SettingsRoute
     data object DebugOverlay : SettingsRoute
     data object DebugScroll : SettingsRoute
+    data object DebugProgress : SettingsRoute
+    data object DebugWheel : SettingsRoute
+    data object DebugSwipe : SettingsRoute
+    data object DebugConfirm : SettingsRoute
+    data object Appearance : SettingsRoute
+    data object ScheduleHome : SettingsRoute
+    data object Data : SettingsRoute
+    data object About : SettingsRoute
     data object Update : SettingsRoute
     data object Changelog : SettingsRoute
     data class ChangelogDetail(val index: Int) : SettingsRoute
@@ -291,6 +299,31 @@ fun SettingsDetailScreen(
         SettingsRoute.DebugLoading -> DebugLoadingScreen(onBack = onBack)
         SettingsRoute.DebugOverlay -> DebugOverlayScreen(onBack = onBack)
         SettingsRoute.DebugScroll -> DebugScrollScreen(onBack = onBack)
+        SettingsRoute.DebugProgress -> DebugProgressScreen(onBack = onBack)
+        SettingsRoute.DebugWheel -> DebugWheelScreen(onBack = onBack)
+        SettingsRoute.DebugSwipe -> DebugSwipeScreen(onBack = onBack)
+        SettingsRoute.DebugConfirm -> DebugConfirmScreen(onBack = onBack)
+        SettingsRoute.Appearance -> AppearanceScreen(
+            onOpenRing = { onPush(SettingsRoute.RingStyle) },
+            onNotice = onNotice,
+            onBack = onExit
+        )
+        SettingsRoute.ScheduleHome -> ScheduleHomeScreen(
+            data = data,
+            onOpen = onPush,
+            onBack = onExit
+        )
+        SettingsRoute.Data -> DataScreen(
+            data = data,
+            notice = notice,
+            onOpen = onPush,
+            onNotice = onNotice,
+            onBack = onExit
+        )
+        SettingsRoute.About -> AboutScreen(
+            onOpen = onPush,
+            onBack = onExit
+        )
         SettingsRoute.Update -> UpdateScreen(onBack = onExit)
         SettingsRoute.Changelog -> ChangelogScreen(
             onOpen = { onPush(SettingsRoute.ChangelogDetail(it)) },
@@ -312,13 +345,10 @@ private fun SettingsHome(
     onOpen: (SettingsRoute) -> Unit,
     onNotice: (String) -> Unit
 ) {
-    val context = LocalContext.current
     val syncedAt by ScheduleStore.syncedAt.collectAsState()
     val source by ScheduleStore.source.collectAsState()
     val localEdited by ScheduleStore.localEdited.collectAsState()
     val settings by SettingsStore.settings.collectAsState()
-    var confirmClearEdits by remember { mutableStateOf(false) }
-    var confirmReloadSample by remember { mutableStateOf(false) }
 
     val sourceLabel = when {
         data == null -> "还没有课表"
@@ -348,11 +378,180 @@ private fun SettingsHome(
                 )
             }
         }
+        if (notice.isNotBlank()) {
+            item {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        item {
+            NavChip(
+                title = "外观与显示",
+                detail = "${settings.palette.label} · 进度条 ${RingStyles.labelOf(settings.ringStyle)} · 鱼眼${if (settings.fisheye) "开" else "关"}",
+                onClick = { onOpen(SettingsRoute.Appearance) }
+            )
+        }
+        item {
+            NavChip(
+                title = "课表与作息",
+                detail = if (data == null) {
+                    "课程、调休、作息与学期"
+                } else {
+                    "${data.courses.size} 门课 · ${data.periods.size} 节 · ${data.adjustments.size} 条调整"
+                },
+                onClick = { onOpen(SettingsRoute.ScheduleHome) }
+            )
+        }
+        item {
+            NavChip(
+                title = "数据与同步",
+                detail = sourceLabel,
+                onClick = { onOpen(SettingsRoute.Data) }
+            )
+        }
+        item {
+            NavChip(
+                title = "调试中心",
+                detail = "动画实验室 · 交互测试 · 实验选项",
+                onClick = { onOpen(SettingsRoute.Debug) }
+            )
+        }
+        item {
+            NavChip(
+                title = "关于与更新",
+                detail = "v${BuildConfig.VERSION_NAME} · 检查更新 · 更新日志",
+                onClick = { onOpen(SettingsRoute.About) }
+            )
+        }
+        item {
+            Text(
+                text = "节律 ${BuildConfig.VERSION_NAME} · 点击查看历代更新",
+                style = MaterialTheme.typography.bodyExtraSmall,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clickable { onOpen(SettingsRoute.Changelog) }
+            )
+        }
+    }
+}
 
+@Composable
+private fun AppearanceScreen(
+    onOpenRing: () -> Unit,
+    onNotice: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val settings by SettingsStore.settings.collectAsState()
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "外观与显示", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "配色、进度条与阅读偏好",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
         item { SectionLabel("配色") }
         item { PaletteRow(settings.palette.key) }
+        item { SectionLabel("显示") }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
+                checked = settings.hideFinished,
+                onCheckedChange = { SettingsStore.setHideFinished(it) },
+                label = { Text("折叠已结束") },
+                secondaryLabel = {
+                    Text(if (settings.hideFinished) "今日只看要上的课" else "今日显示全部课程")
+                }
+            )
+        }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
+                checked = settings.fisheye,
+                onCheckedChange = { SettingsStore.setFisheye(it) },
+                label = { Text("列表鱼眼") },
+                secondaryLabel = {
+                    Text(if (settings.fisheye) "中间条目放大，上下渐小" else "关闭后所有条目一样大")
+                }
+            )
+        }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
+                checked = settings.showRing,
+                onCheckedChange = { SettingsStore.setShowRing(it) },
+                label = { Text("表盘进度环") },
+                secondaryLabel = {
+                    Text(if (settings.showRing) "沿表盘一圈显示进度" else "只留文字，更省电")
+                }
+            )
+        }
+        item {
+            ToggleChip(
+                modifier = Modifier.fillMaxWidth(),
+                checked = settings.secondsLastMinute,
+                onCheckedChange = { SettingsStore.setSecondsLastMinute(it) },
+                label = { Text("最后一分钟显示秒") },
+                secondaryLabel = {
+                    Text(if (settings.secondsLastMinute) "课程结束前 60 秒按秒倒计时" else "只显示剩余分钟")
+                }
+            )
+        }
+        item {
+            NavChip(
+                title = "进度条样式",
+                detail = "当前 ${RingStyles.labelOf(settings.ringStyle)} · 实时预览",
+                onClick = onOpenRing
+            )
+        }
+        item { BackChip("返回设置", onBack) }
+    }
+}
 
-        item { SectionLabel("课表") }
+@Composable
+private fun ScheduleHomeScreen(
+    data: ScheduleData?,
+    onOpen: (SettingsRoute) -> Unit,
+    onBack: () -> Unit
+) {
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "课表与作息", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "课程、调休、作息和学期",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
         item {
             NavChip(
                 title = "调休与调课",
@@ -385,71 +584,52 @@ private fun SettingsHome(
                 onClick = { onOpen(SettingsRoute.Courses) }
             )
         }
+        item { BackChip("返回设置", onBack) }
+    }
+}
 
-        item { SectionLabel("显示") }
-        item {
-            ToggleChip(
-                modifier = Modifier.fillMaxWidth(),
-                checked = settings.hideFinished,
-                onCheckedChange = { SettingsStore.setHideFinished(it) },
-                label = { Text("折叠已结束") },
-                secondaryLabel = {
-                    Text(if (settings.hideFinished) "今日只看要上的课" else "今日显示全部课程")
-                },
-            )
-        }
-        item {
-            ToggleChip(
-                modifier = Modifier.fillMaxWidth(),
-                checked = settings.fisheye,
-                onCheckedChange = { SettingsStore.setFisheye(it) },
-                label = { Text("列表鱼眼") },
-                secondaryLabel = {
-                    Text(if (settings.fisheye) "中间条目放大，上下渐小" else "关闭后所有条目一样大")
-                },
-            )
-        }
-        item {
-            ToggleChip(
-                modifier = Modifier.fillMaxWidth(),
-                checked = settings.showRing,
-                onCheckedChange = { SettingsStore.setShowRing(it) },
-                label = { Text("表盘进度环") },
-                secondaryLabel = {
-                    Text(if (settings.showRing) "沿表盘一圈显示进度" else "只留文字，更省电")
-                },
-            )
-        }
-        item {
-            ToggleChip(
-                modifier = Modifier.fillMaxWidth(),
-                checked = settings.secondsLastMinute,
-                onCheckedChange = { SettingsStore.setSecondsLastMinute(it) },
-                label = { Text("最后一分钟显示秒") },
-                secondaryLabel = {
-                    Text(if (settings.secondsLastMinute) "课程结束前 60 秒按秒倒计时" else "只显示剩余分钟")
-                }
-            )
-        }
-        item {
-            NavChip(
-                title = "进度条样式",
-                detail = "当前 ${RingStyles.labelOf(settings.ringStyle)} · 实时预览",
-                onClick = { onOpen(SettingsRoute.RingStyle) }
-            )
-        }
+@Composable
+private fun DataScreen(
+    data: ScheduleData?,
+    notice: String,
+    onOpen: (SettingsRoute) -> Unit,
+    onNotice: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val syncedAt by ScheduleStore.syncedAt.collectAsState()
+    val source by ScheduleStore.source.collectAsState()
+    val localEdited by ScheduleStore.localEdited.collectAsState()
+    var confirmClearEdits by remember { mutableStateOf(false) }
+    var confirmReloadSample by remember { mutableStateOf(false) }
+    val sourceLabel = when {
+        data == null -> "还没有课表"
+        source == "phone" -> "手机同步 ${formatTime(syncedAt)}"
+        source == "text" -> "文本导入 ${formatTime(syncedAt)}"
+        source == "file" -> "文件导入 ${formatTime(syncedAt)}"
+        source == "sample" -> "示例课表"
+        else -> "本机课表"
+    } + if (localEdited) " · 本机已改" else ""
 
-        item { SectionLabel("调试") }
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
         item {
-            NavChip(
-                title = "调试中心",
-                detail = "动画实验室 · 实验选项 · 新手引导",
-                onClick = { onOpen(SettingsRoute.Debug) }
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "数据与同步", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = sourceLabel,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
-
-        item { SectionLabel("数据（手机同步是可选的）") }
-
         if (notice.isNotBlank()) {
             item {
                 Text(
@@ -461,7 +641,20 @@ private fun SettingsHome(
                 )
             }
         }
-
+        item {
+            NavChip(
+                title = "粘贴课表文本",
+                detail = "没手机也能导入 JSON",
+                onClick = { onOpen(SettingsRoute.Import) }
+            )
+        }
+        item {
+            NavChip(
+                title = "从文件导入",
+                detail = "不经过剪贴板，整份一次读完",
+                onClick = { onOpen(SettingsRoute.ImportFile) }
+            )
+        }
         if (localEdited) {
             item {
                 Chip(
@@ -473,38 +666,82 @@ private fun SettingsHome(
                 )
             }
         }
-
-        item {
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("粘贴课表文本") },
-                secondaryLabel = { Text("没手机也能导入 JSON") },
-                onClick = { onOpen(SettingsRoute.Import) }
-            )
-        }
-        item {
-            Chip(
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("从文件导入") },
-                secondaryLabel = { Text("不经过剪贴板，整份一次读完") },
-                onClick = { onOpen(SettingsRoute.ImportFile) }
-            )
-        }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("重新载入示例") },
+                secondaryLabel = { Text("覆盖当前课表") },
                 onClick = { confirmReloadSample = true },
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
+        item { BackChip("返回设置", onBack) }
+    }
 
-        item { SectionLabel("关于") }
+    ConfirmActionDialog(
+        visible = confirmClearEdits,
+        title = "清除本机改动？",
+        message = "会丢弃在本机做的修改，回到手机推送或导入时的原样，且无法撤销。",
+        confirmLabel = "确认清除",
+        onDismiss = { confirmClearEdits = false },
+        onConfirm = {
+            confirmClearEdits = false
+            ScheduleStore.resetLocalEdits()
+            onNotice("已回到推送或导入的原样")
+        }
+    )
+    ConfirmActionDialog(
+        visible = confirmReloadSample,
+        title = "重新载入示例课表？",
+        message = "当前课表会被清空并替换为示例课表，且无法撤销。",
+        confirmLabel = "确认载入",
+        onDismiss = { confirmReloadSample = false },
+        onConfirm = {
+            confirmReloadSample = false
+            ScheduleStore.clear()
+            ScheduleStore.ensureSample(context)
+            onNotice("已重新载入示例课表")
+        }
+    )
+}
+
+@Composable
+private fun AboutScreen(
+    onOpen: (SettingsRoute) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "关于与更新", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "节律 ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
         item {
             NavChip(
                 title = "检查更新",
                 detail = "当前 v${BuildConfig.VERSION_NAME} · 手动检查 GitHub Release",
                 onClick = { onOpen(SettingsRoute.Update) }
+            )
+        }
+        item {
+            NavChip(
+                title = "更新日志",
+                detail = "查看历代版本更新内容",
+                onClick = { onOpen(SettingsRoute.Changelog) }
             )
         }
         item { SectionLabel("开发者") }
@@ -565,33 +802,8 @@ private fun SettingsHome(
                 )
             }
         }
+        item { BackChip("返回设置", onBack) }
     }
-
-    ConfirmActionDialog(
-        visible = confirmClearEdits,
-        title = "清除本机改动？",
-        message = "会丢弃在本机做的修改，回到手机推送或导入时的原样，且无法撤销。",
-        confirmLabel = "确认清除",
-        onDismiss = { confirmClearEdits = false },
-        onConfirm = {
-            confirmClearEdits = false
-            ScheduleStore.resetLocalEdits()
-            onNotice("已回到推送或导入的原样")
-        }
-    )
-    ConfirmActionDialog(
-        visible = confirmReloadSample,
-        title = "重新载入示例课表？",
-        message = "当前课表会被清空并替换为示例课表，且无法撤销。",
-        confirmLabel = "确认载入",
-        onDismiss = { confirmReloadSample = false },
-        onConfirm = {
-            confirmReloadSample = false
-            ScheduleStore.clear()
-            ScheduleStore.ensureSample(context)
-            onNotice("已重新载入示例课表")
-        }
-    )
 }
 
 /* ---------- 进度条样式 ---------- */
@@ -1031,11 +1243,11 @@ private fun AdjustmentWizard(
         targetState = step,
         transitionSpec = {
             (
-                fadeIn(tween(220)) + scaleIn(
+                fadeIn(tween(150)) + scaleIn(
                     initialScale = 0.85f,
-                    animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                    animationSpec = tween(180, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
                 )
-                ).togetherWith(fadeOut(tween(120)))
+                ).togetherWith(fadeOut(tween(80)))
         },
         label = "adjust-wizard"
     ) { currentStep ->
@@ -1511,7 +1723,7 @@ private fun PeriodsScreen(
 
 /** 上下滑动选择数字：整列跟手滚动、松手带惯性滑行，停稳后轻轻弹一下；也能点上下几条。 */
 @Composable
-private fun WheelNumberColumn(
+internal fun WheelNumberColumn(
     range: IntRange,
     selected: Int,
     onSelect: (Int) -> Unit,

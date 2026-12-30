@@ -1,5 +1,21 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.animation.core.tween
+
+import com.jielu.timetable.data.UpdateInfo
+
+import com.jielu.timetable.data.UpdateChecker
+
+import com.jielu.timetable.data.WatchSender
+
+import com.jielu.timetable.data.UiPrefs
+
+import androidx.compose.material3.Switch
+
+import androidx.compose.animation.core.animateFloatAsState
+
+import androidx.compose.animation.animateColorAsState
+
 import androidx.compose.runtime.derivedStateOf
 
 import kotlin.math.roundToInt
@@ -132,6 +148,10 @@ sealed interface SheetHost {
     data object About : SheetHost
     data object Credits : SheetHost
     data object Changelog : SheetHost
+    data object Appearance : SheetHost
+    data object ScheduleHub : SheetHost
+    data object WatchHub : SheetHost
+    data object AboutHub : SheetHost
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,11 +162,13 @@ fun SheetLayer(
     onReplace: (SheetHost?) -> Unit,
     onToast: (String) -> Unit,
     onDebugLoading: () -> Unit,
+    onDebugProgress: () -> Unit,
     onDebugPages: () -> Unit,
     onDebugRing: () -> Unit
 ) {
     if (sheet == null) return
     val data by ScheduleStore.data.collectAsState()
+    val prefs by AppPrefs.prefs.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 底部弹层盖在主界面之上，主界面的提示条会被它挡住；这里放一条弹层自己的提示
     var notice by remember { mutableStateOf("") }
@@ -217,6 +239,7 @@ fun SheetLayer(
                 SheetHost.Backup -> BackupContent(data = data, onToast = notify, onClose = onDismiss)
                 SheetHost.Debug -> DebugContent(
                     onDebugLoading = onDebugLoading,
+                    onDebugProgress = onDebugProgress,
                     onDebugPages = onDebugPages,
                     onDebugRing = onDebugRing,
                     onNotify = notify,
@@ -225,6 +248,22 @@ fun SheetLayer(
                 SheetHost.About -> AboutContent(onClose = onDismiss, onCredits = { onReplace(SheetHost.Credits) })
                 SheetHost.Credits -> CreditsContent(onClose = onDismiss)
                 SheetHost.Changelog -> ChangelogContent(onClose = onDismiss)
+                SheetHost.Appearance -> AppearanceContent(prefs = prefs, onClose = onDismiss)
+                SheetHost.ScheduleHub -> ScheduleHubContent(
+                    data = data,
+                    onOpen = { onReplace(it) },
+                    onClose = onDismiss
+                )
+                SheetHost.WatchHub -> WatchHubContent(
+                    onToast = notify,
+                    onClose = onDismiss
+                )
+                SheetHost.AboutHub -> AboutHubContent(
+                    prefs = prefs,
+                    onOpen = { onReplace(it) },
+                    onToast = notify,
+                    onClose = onDismiss
+                )
             }
             if (notice.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
@@ -1586,6 +1625,7 @@ private fun BackupContent(data: ScheduleData?, onToast: (String) -> Unit, onClos
 @Composable
 private fun DebugContent(
     onDebugLoading: () -> Unit,
+    onDebugProgress: () -> Unit,
     onDebugPages: () -> Unit,
     onDebugRing: () -> Unit,
     onNotify: (String) -> Unit,
@@ -1595,17 +1635,27 @@ private fun DebugContent(
     val also: (String) -> Unit = { message ->
         onNotify(message)
     }
-    SheetTitle("调试中心", "动画实验室", onClose)
+    var showWheel by remember { mutableStateOf(false) }
+    var showConfirm by remember { mutableStateOf(false) }
+    var deleteDemo by remember { mutableStateOf("示例课程（左滑试一下）") }
+    SheetTitle("调试中心", "动画实验室与交互测试", onClose)
     Text(
-        "你现在看到的这个底部 Sheet 就是弹窗动画：从底部滑入、遮罩同步淡入。下面这些只播动画、改引导，不动课表。",
+        "下面这些只播动画、测试交互或改引导，不会改动课表数据。",
         fontSize = 13.sp,
         color = scheme.onSurfaceVariant
     )
     Spacer(Modifier.height(14.dp))
+
+    Text("动画测试", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+    Spacer(Modifier.height(6.dp))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DebugRow("加载动画", "形状连续变形 · 2.2 秒后自动收起") {
+        DebugRow("加载动画", "实心多边形 · 慢转，每秒快转一圈并变形") {
             onClose()
             onDebugLoading()
+        }
+        DebugRow("进度条 0→100%", "10 秒内从 0 走到 100，点按返回") {
+            onClose()
+            onDebugProgress()
         }
         DebugRow("页面转场", "课表 → 日历 → 设置，自动演示一遍") {
             onClose()
@@ -1615,13 +1665,71 @@ private fun DebugContent(
             onClose()
             onDebugRing()
         }
-        DebugRow("重看新手引导", "颜色 → 进度条样式 → 隐藏上完的课") {
-            onClose()
-            AppPrefs.resetOnboarding()
-        }
         DebugRow("提示条", "底部浮现 · 2.2 秒自动消失") {
             also("一条会自己消失的提示")
         }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Text("交互测试", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+    Spacer(Modifier.height(6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DebugRow("时间滚动条测试", "小时 / 分钟双列滚轮，感受惯性与吸附") {
+            showWheel = true
+        }
+        SwipeRevealRow(
+            onEdit = { also("点了更改（测试）") },
+            onDelete = {
+                deleteDemo = "已确认删除示例课程，可点上方再试"
+                also("左滑删除测试完成")
+            },
+            modifier = Modifier.fillMaxWidth(),
+            deleteTitle = "删除示例课程？",
+            deleteMessage = "这是左滑删除测试，确认后不会改动课表。"
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(scheme.surfaceContainerLow)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("左滑删除测试", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(deleteDemo, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                }
+            }
+        }
+        DebugRow("二级确认测试", "弹出一个 M3E 风格确认框") {
+            showConfirm = true
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Text("引导", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
+    Spacer(Modifier.height(6.dp))
+    DebugRow("重看新手引导", "颜色 → 进度条样式 → 隐藏上完的课") {
+        onClose()
+        AppPrefs.resetOnboarding()
+    }
+
+    if (showWheel) {
+        TimeWheelDialog(
+            title = "时间滚动条测试",
+            initial = "08:00",
+            onDismiss = { showWheel = false },
+            onConfirm = { showWheel = false; also("时间滚动条测试完成") }
+        )
+    }
+    if (showConfirm) {
+        ConfirmActionDialog(
+            visible = true,
+            title = "确认执行测试操作？",
+            message = "这是二级确认测试，不会改动课表数据。",
+            confirmLabel = "确认执行",
+            onDismiss = { showConfirm = false; also("已取消") },
+            onConfirm = { showConfirm = false; also("已确认执行") }
+        )
     }
 }
 
@@ -1907,5 +2015,308 @@ private fun ChangelogContent(onClose: () -> Unit) {
         if (sections.isEmpty()) {
             Text("读取更新日志失败。", color = scheme.onSurfaceVariant, fontSize = 13.sp)
         }
+    }
+}
+
+
+/* ---------- 第二级设置菜单 ---------- */
+
+@Composable
+private fun AppearanceContent(prefs: UiPrefs, onClose: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val supportsDynamic = android.os.Build.VERSION.SDK_INT >= 31
+    SheetTitle("外观与显示", "配色、进度条与今日列表", onClose)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(scheme.surfaceContainerHigh)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("跟随壁纸取色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    if (supportsDynamic) "Android 12+ · Material You 动态配色" else "需要 Android 12 及以上",
+                    fontSize = 12.sp,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = prefs.dynamicColor && supportsDynamic,
+                enabled = supportsDynamic,
+                onCheckedChange = { AppPrefs.setDynamicColor(it) }
+            )
+        }
+        Text(
+            "主题颜色" + if (prefs.dynamicColor && supportsDynamic) "（已跟随壁纸）" else "",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Palettes.all.forEach { palette ->
+                val active = !prefs.dynamicColor && palette.key == prefs.palette
+                val stamp by animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = tween(360, easing = M3ESpatial),
+                    label = "palette-stamp"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .graphicsLayer {
+                            rotationZ = 10f * stamp
+                            val scale = 1f + 0.06f * stamp
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(OrganicShapes.cookie9)
+                        .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
+                        .then(if (active) Modifier.border(3.dp, scheme.onSurface, OrganicShapes.cookie9) else Modifier)
+                        .clickable {
+                            AppPrefs.setDynamicColor(false)
+                            AppPrefs.setPalette(palette.key)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (active) {
+                        Box(Modifier.size(11.dp).clip(CircleShape).background(Color.White))
+                    }
+                }
+            }
+        }
+        Text("深浅模式", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(scheme.surfaceContainerHighest)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
+                val active = prefs.theme == key
+                val scale by animateFloatAsState(
+                    targetValue = if (active) 1.03f else 1f,
+                    animationSpec = tween(280, easing = M3ESpatial),
+                    label = "theme-btn"
+                )
+                val bg by animateColorAsState(
+                    targetValue = if (active) scheme.secondaryContainer else Color.Transparent,
+                    animationSpec = tween(140, easing = M3EEffects),
+                    label = "theme-bg"
+                )
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(RoundedCornerShape(50))
+                        .background(bg)
+                        .clickable { AppPrefs.setTheme(key) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        label,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Text("进度条样式", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(scheme.surfaceContainerHighest)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            RingStyles.all.forEach { (key, label) ->
+                val active = prefs.ringStyle == key
+                val scale by animateFloatAsState(
+                    targetValue = if (active) 1.03f else 1f,
+                    animationSpec = tween(280, easing = M3ESpatial),
+                    label = "ring-btn"
+                )
+                val bg by animateColorAsState(
+                    targetValue = if (active) scheme.secondaryContainer else Color.Transparent,
+                    animationSpec = tween(140, easing = M3EEffects),
+                    label = "ring-bg"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(RoundedCornerShape(50))
+                        .background(bg)
+                        .clickable { AppPrefs.setRingStyle(key) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("最后一分钟显示秒", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("课程结束前 60 秒改用秒倒计时", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = prefs.secondsLastMinute,
+                onCheckedChange = { AppPrefs.setSecondsLastMinute(it) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("不显示已上完的课程", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("今日列表里收起已经下课的课", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = prefs.hideFinished,
+                onCheckedChange = { AppPrefs.setHideFinished(it) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleHubContent(
+    data: ScheduleData?,
+    onOpen: (SheetHost) -> Unit,
+    onClose: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    SheetTitle("课表与作息", "课程、调休、作息、学期与备份", onClose)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DebugRow("课程管理", "${data?.courses?.size ?: 0} 门课程 · 可增删改") { onOpen(SheetHost.Courses) }
+        val adjustCount = data?.adjustments?.size ?: 0
+        DebugRow(
+            "调休与调课",
+            if (adjustCount > 0) "$adjustCount 条临时调整" else "临时调课、放假与补课"
+        ) { onOpen(SheetHost.Adjust) }
+        val periodList = data?.periods?.takeIf { it.isNotEmpty() } ?: emptyList()
+        DebugRow(
+            "作息时间",
+            if (periodList.isEmpty()) "还没有节次" else "${periodList.size} 节 · ${periodList[0].start} 开始"
+        ) { onOpen(SheetHost.Periods) }
+        val term = data?.term
+        DebugRow(
+            "学期设置",
+            if (term == null) "未设置" else "${term.start} · ${term.weeks} 周"
+        ) { onOpen(SheetHost.Term) }
+        DebugRow("备份与恢复", "导入、导出与备份") { onOpen(SheetHost.Backup) }
+    }
+}
+
+@Composable
+private fun WatchHubContent(onToast: (String) -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    SheetTitle("手表与同步", "蓝牙直连，不用登录", onClose)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DebugRow("发送课表到手表", "蓝牙直连 · 不用登录") {
+            val payload = ScheduleStore.exportJson()
+            if (payload.isEmpty()) {
+                onToast("课表是空的")
+            } else {
+                onToast("正在发给手表…")
+                WatchSender.send(context, payload) { status ->
+                    val message = when (status) {
+                        "ok" -> "课表已发送到手表"
+                        "no-node" -> "没找到手表，先在表上打开节律"
+                        "no-gms" -> "这台设备缺少 Google Play 服务"
+                        else -> "发送失败，检查蓝牙后再试"
+                    }
+                    onToast(message)
+                }
+            }
+        }
+        DebugRow("下载手表版", "Wear OS 3+ · 独立安装") {
+            openUrl(context, "https://github.com/shyoka/jielu/releases/latest")
+        }
+    }
+}
+
+@Composable
+private fun AboutHubContent(
+    prefs: UiPrefs,
+    onOpen: (SheetHost) -> Unit,
+    onToast: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var updateFound by remember { mutableStateOf<UpdateInfo?>(null) }
+    SheetTitle("更新与关于", "节律 v${BuildConfig.VERSION_NAME}", onClose)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DebugRow(
+            if (checking) "正在检查更新…" else "检查更新",
+            "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub 核对最新版本"
+        ) {
+            if (!checking) {
+                checking = true
+                scope.launch {
+                    val latest = UpdateChecker.fetchLatest()
+                    checking = false
+                    when {
+                        latest == null -> onToast("检查更新失败，请检查网络后重试")
+                        UpdateChecker.isNewer(latest.version, BuildConfig.VERSION_NAME) -> updateFound = latest
+                        else -> onToast("已是最新版本 v${BuildConfig.VERSION_NAME}")
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.surfaceContainerHigh)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("自动检查更新", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("进入软件时自动检查一次，超时不重试", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = prefs.autoCheckUpdate,
+                onCheckedChange = {
+                    AppPrefs.setAutoCheckUpdate(it)
+                    onToast(if (it) "已开启自动检查更新" else "已关闭自动检查更新")
+                }
+            )
+        }
+        DebugRow("版本更新记录", "查看历代版本更新内容") { onOpen(SheetHost.Changelog) }
+        DebugRow("关于作者与使用说明", "作者 · 隐私 · 开源信息 · 意见反馈") { onOpen(SheetHost.About) }
+    }
+    updateFound?.let { info ->
+        UpdateDialog(info = info, onDismiss = { updateFound = null })
     }
 }

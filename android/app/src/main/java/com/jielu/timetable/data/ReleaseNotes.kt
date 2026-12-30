@@ -68,6 +68,16 @@ object ReleaseNotes {
             items = listOf(
                 "修复应用退到后台再回来时时间与课程进度不更新的问题"
             )
+        ),
+        ReleaseNote(
+            versionCode = 43,
+            versionName = "1.13.0-beta3",
+            items = listOf(
+                "设置首页精简，同类型设置合并进二级菜单",
+                "动画整体再加快一些",
+                "调试中心分组并加入时间滚轮、左滑删除、二级确认与 10 秒进度条测试",
+                "加载动画改为实心多边形：缓慢旋转，每秒快转一圈并变形"
+            )
         )
     )
 

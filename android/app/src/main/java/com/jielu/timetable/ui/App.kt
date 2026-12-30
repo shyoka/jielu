@@ -1,5 +1,9 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.animation.core.LinearEasing
+
+import androidx.compose.animation.core.Animatable
+
 import androidx.lifecycle.LifecycleEventObserver
 
 import androidx.lifecycle.Lifecycle
@@ -105,6 +109,7 @@ fun JieluApp() {
     var sheet by remember { mutableStateOf<SheetHost?>(null) }
     var toast by remember { mutableStateOf("") }
     var loadingDemo by remember { mutableStateOf(false) }
+    var progressDemo by remember { mutableStateOf(false) }
     var pageDemo by remember { mutableStateOf(false) }
     var listScrolling by remember { mutableStateOf(false) }
     var autoUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -161,11 +166,11 @@ fun JieluApp() {
                     targetState = page,
                     transitionSpec = {
                         (
-                            fadeIn(tween(220, easing = M3EEffects)) + scaleIn(
+                            fadeIn(tween(160, easing = M3EEffects)) + scaleIn(
                                 initialScale = 0.96f,
-                                animationSpec = tween(320, easing = M3ESpatial)
+                                animationSpec = tween(240, easing = M3ESpatial)
                             )
-                            ).togetherWith(fadeOut(tween(140, easing = M3EEffects)))
+                            ).togetherWith(fadeOut(tween(100, easing = M3EEffects)))
                     },
                     label = "phone-page"
                 ) { target ->
@@ -221,6 +226,53 @@ fun JieluApp() {
                 }
             }
 
+            if (progressDemo) {
+                // 调试中心的进度条测试：10 秒内从 0 走到 100%
+                BackHandler(enabled = true) { progressDemo = false }
+                val progress = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    progress.snapTo(0f)
+                    progress.animateTo(1f, tween(10_000, easing = LinearEasing))
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                        .clickable { progressDemo = false },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 30.dp, vertical = 24.dp)
+                    ) {
+                        Box(Modifier.size(180.dp), contentAlignment = Alignment.Center) {
+                            WaveProgressRing(
+                                progress = progress.value,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.fillMaxSize(),
+                                strokeWidth = 14.dp,
+                                restartKey = Unit,
+                                style = prefs.ringStyle
+                            )
+                            Text(
+                                "${(progress.value * 100).toInt()}%",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("进度条 10 秒测试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "从 0 到 100% · 点按任意处返回",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
             if (loadingDemo) {
                 // 调试中心的加载动画演示：全屏二级层，一直循环，点任意处或返回键收起
                 BackHandler(enabled = true) { loadingDemo = false }
@@ -244,7 +296,7 @@ fun JieluApp() {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "空心多边形 · 加载线绕边框跑\n点按任意处返回",
+                            "实心多边形 · 慢转，每秒快转一圈并变形\n点按任意处返回",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
@@ -259,6 +311,7 @@ fun JieluApp() {
                 onReplace = { sheet = it },
                 onToast = { toast = it },
                 onDebugLoading = { loadingDemo = true },
+                onDebugProgress = { progressDemo = true },
                 onDebugPages = { pageDemo = true },
                 onDebugRing = {
                     selected = LocalDate.now()

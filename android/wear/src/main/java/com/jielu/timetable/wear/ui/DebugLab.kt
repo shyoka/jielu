@@ -1,5 +1,25 @@
 package com.jielu.timetable.wear.ui
 
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.foundation.layout.Row
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+
+import kotlinx.coroutines.launch
+
+import androidx.wear.compose.material3.RevealValue
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.runtime.mutableStateListOf
+
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.animation.core.LinearEasing
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -42,14 +62,6 @@ private val LabEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 @Composable
 fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
     val settings by SettingsStore.settings.collectAsState()
-    var replay by remember { mutableIntStateOf(0) }
-    val ring = remember { Animatable(0f) }
-
-    LaunchedEffect(replay) {
-        ring.snapTo(0f)
-        ring.animateTo(0.72f, tween(durationMillis = 1200, easing = LabEase))
-    }
-
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -62,45 +74,28 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
             ) {
                 Text(text = "调试中心", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "只播动画、改实验选项，不动课表",
+                    text = "动画测试 · 交互测试 · 实验选项",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted
                 )
             }
         }
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(JieluColors.Surface),
-                contentAlignment = Alignment.Center
-            ) {
-                ProgressRing(
-                    progress = { ring.value },
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(10.dp)
-                )
-            }
-        }
+
+        item { SectionLabel("动画测试") }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("重播进度环") },
-                secondaryLabel = { Text("从 0 转到 72%") },
-                onClick = { replay += 1 }
+                label = { Text("加载动画") },
+                secondaryLabel = { Text("实心多边形 · 每一秒快转并变形") },
+                onClick = { onPush(SettingsRoute.DebugLoading) }
             )
         }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("加载动画") },
-                secondaryLabel = { Text("进入二级页一直看") },
-                onClick = { onPush(SettingsRoute.DebugLoading) },
-                colors = ChipDefaults.secondaryChipColors()
+                label = { Text("进度条 0→100%") },
+                secondaryLabel = { Text("10 秒内从 0 走到 100") },
+                onClick = { onPush(SettingsRoute.DebugProgress) }
             )
         }
         item {
@@ -121,7 +116,36 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 colors = ChipDefaults.secondaryChipColors()
             )
         }
-        item { SectionLabel("实验性") }
+
+        item { SectionLabel("交互测试") }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("时间滚动条测试") },
+                secondaryLabel = { Text("小时 / 分钟滚轮 · 惯性滑动") },
+                onClick = { onPush(SettingsRoute.DebugWheel) }
+            )
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("左滑删除测试") },
+                secondaryLabel = { Text("左滑示例行，点删除移除") },
+                onClick = { onPush(SettingsRoute.DebugSwipe) },
+                colors = ChipDefaults.secondaryChipColors()
+            )
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("二级确认测试") },
+                secondaryLabel = { Text("弹出 Wraive 风格确认框") },
+                onClick = { onPush(SettingsRoute.DebugConfirm) },
+                colors = ChipDefaults.secondaryChipColors()
+            )
+        }
+
+        item { SectionLabel("实验与引导") }
         item {
             ToggleChip(
                 modifier = Modifier.fillMaxWidth(),
@@ -148,7 +172,6 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        item { SectionLabel("引导") }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
@@ -238,7 +261,7 @@ fun DebugScrollScreen(onBack: () -> Unit) {
     }
 }
 
-/** 一直显示加载动画的二级页：空心多边形 + 绕边框奔跑的加载线条。 */
+/** 一直显示加载动画的二级页：实心多边形缓慢旋转，每秒快转一圈并变形。 */
 @Composable
 fun DebugLoadingScreen(onBack: () -> Unit) {
     ScrollColumn(
@@ -253,7 +276,7 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
             ) {
                 Text(text = "加载动画", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "空心描边 · 加载线绕边框跑",
+                    text = "实心多边形 · 慢转，每秒快转一圈并变形",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
@@ -272,7 +295,7 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
         }
         item {
             Text(
-                text = "每次形状变换单独用一条慢到快的曲线，加载线沿轮廓一直绕圈。这一页会一直显示，返回调试中心即可离开。",
+                text = "实心多边形平时缓慢旋转，每过 1 秒快速旋转一整圈并同时变形到下一个形状；这一页会一直显示，返回调试中心即可离开。",
                 style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
@@ -281,4 +304,231 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
         }
         item { BackChip("返回调试中心", onBack) }
     }
+}
+
+
+/** 进度条测试：10 秒内从 0 走到 100%。 */
+@Composable
+fun DebugProgressScreen(onBack: () -> Unit) {
+    var replay by remember { mutableIntStateOf(0) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(replay) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(durationMillis = 10_000, easing = LinearEasing))
+    }
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "进度条测试", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "10 秒内从 0 到 100%",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(112.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ProgressRing(
+                    progress = { progress.value },
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(104.dp)
+                )
+                Text(
+                    text = "${(progress.value * 100).toInt()}%",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("重新播放") },
+                secondaryLabel = { Text("再从 0 走到 100%") },
+                onClick = { replay += 1 }
+            )
+        }
+        item { BackChip("返回调试中心", onBack) }
+    }
+}
+
+/** 时间滚动条测试：小时 / 分钟双列滚轮，感受惯性与吸附。 */
+@Composable
+fun DebugWheelScreen(onBack: () -> Unit) {
+    var hour by remember { mutableIntStateOf(8) }
+    var minute by remember { mutableIntStateOf(0) }
+    val value = "%02d:%02d".format(hour, minute)
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "时间滚动条测试", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "上下猛滑，看惯性与吸附",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WheelNumberColumn(0..23, hour, { hour = it }, Modifier.width(62.dp))
+                Text(
+                    text = ":",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 5.dp)
+                )
+                WheelNumberColumn(0..59, minute, { minute = it }, Modifier.width(62.dp))
+            }
+        }
+        item {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item { BackChip("返回调试中心", onBack) }
+    }
+}
+
+/** 左滑删除测试：示例行左滑露出删除，点删除直接移除。 */
+@Composable
+fun DebugSwipeScreen(onBack: () -> Unit) {
+    val items = remember { mutableStateListOf("示例课程一", "示例课程二", "示例课程三") }
+    val listState = rememberTransformingLazyColumnState()
+    val scope = rememberCoroutineScope()
+    var hint by remember { mutableStateOf("向左滑一行，点删除即可移除") }
+    ScrollColumn(
+        state = listState,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "左滑删除测试", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        items(items.size) { index ->
+            val title = items[index]
+            SwipeActionRow(
+                onEdit = { hint = "点了「$title」的更改" },
+                onRequestDelete = { reveal ->
+                    scope.launch {
+                        reveal.snapTo(RevealValue.Covered)
+                        if (items.remove(title)) hint = "已删除「$title」"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                listState = listState
+            ) {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    secondaryLabel = { Text("左滑更改或删除") },
+                    onClick = { hint = "点了「$title」" },
+                    colors = ChipDefaults.secondaryChipColors()
+                )
+            }
+        }
+        if (items.isEmpty()) {
+            item {
+                Text(
+                    text = "示例条目已全部删除",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        item { BackChip("返回调试中心", onBack) }
+    }
+}
+
+/** 二级确认测试：弹出 Wraive 风格确认框并显示结果。 */
+@Composable
+fun DebugConfirmScreen(onBack: () -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf("点下面的按钮弹出确认框") }
+    ScrollColumn(
+        state = rememberTransformingLazyColumnState(),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "二级确认测试", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("弹出确认框") },
+                secondaryLabel = { Text("确认 / 取消都能点") },
+                onClick = { show = true },
+                colors = ChipDefaults.primaryChipColors()
+            )
+        }
+        item { BackChip("返回调试中心", onBack) }
+    }
+    ConfirmActionDialog(
+        visible = show,
+        title = "确认执行测试操作？",
+        message = "这是二级确认测试，不会改动任何课表数据。",
+        confirmLabel = "确认执行",
+        onDismiss = {
+            show = false
+            result = "已取消"
+        },
+        onConfirm = {
+            show = false
+            result = "已确认执行"
+        }
+    )
 }

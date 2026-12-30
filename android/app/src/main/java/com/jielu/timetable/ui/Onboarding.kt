@@ -89,8 +89,8 @@ fun PhoneOnboarding(prefs: UiPrefs, onDone: () -> Unit) {
             targetState = step,
             transitionSpec = {
                 // M3E fade through：新页轻轻放大淡入，旧页淡出，不做左右滑动
-                (fadeIn(tween(260)) + scaleIn(tween(300), initialScale = 0.94f)) togetherWith
-                    (fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 1.02f))
+                (fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.94f)) togetherWith
+                    (fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 1.02f))
             },
             label = "phone-onboarding"
         ) { current ->
