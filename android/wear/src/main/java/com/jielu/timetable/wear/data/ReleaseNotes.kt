@@ -114,6 +114,13 @@ object ReleaseNotes {
             items = listOf(
                 "加载动画拖尾改为缓慢变长再慢慢恢复"
             )
+        ),
+        ReleaseNote(
+            versionCode = 51,
+            versionName = "1.13.0-beta9",
+            items = listOf(
+                "同步版本号；修复主要在手机端底部弹层"
+            )
         )
     )
 

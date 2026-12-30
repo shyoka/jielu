@@ -229,9 +229,11 @@ fun SheetLayer(
         ) {
             val fullPx = constraints.maxHeight.toFloat()
             val density = LocalDensity.current
-            val corner = (28f * (1f - expand)).coerceAtLeast(0f)
-            val heightModifier = if (expand > 0f && naturalPx > 0) {
-                val h = naturalPx + (fullPx - naturalPx) * expand
+            // 弹簧动画可能轻微过冲，所有和尺寸、圆角相关的计算都先夹在 0..1
+            val progress = expand.coerceIn(0f, 1f)
+            val corner = 28f * (1f - progress)
+            val heightModifier = if (progress > 0f && naturalPx > 0) {
+                val h = naturalPx + (fullPx - naturalPx) * progress
                 Modifier.height(with(density) { h.toDp() })
             } else {
                 Modifier
@@ -291,8 +293,8 @@ fun SheetLayer(
                                     animate(
                                         initialValue = expand,
                                         targetValue = target,
-                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f)
-                                    ) { value, _ -> expand = value }
+                                        animationSpec = spring(dampingRatio = 1f, stiffness = 420f)
+                                    ) { value, _ -> expand = value.coerceIn(0f, 1f) }
                                 }
                             }
                         }
@@ -311,8 +313,8 @@ fun SheetLayer(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (expand > 0f) Modifier.fillMaxHeight() else Modifier.heightIn(max = 620.dp))
-                        .then(if (expand > 0f) Modifier.statusBarsPadding() else Modifier)
+                        .then(if (progress > 0f) Modifier.fillMaxHeight() else Modifier.heightIn(max = 620.dp))
+                        .then(if (progress > 0f) Modifier.statusBarsPadding() else Modifier)
                         .navigationBarsPadding()
                         .onSizeChanged { if (expand == 0f) naturalPx = it.height }
                         .verticalScroll(rememberScrollState())

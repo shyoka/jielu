@@ -21,8 +21,8 @@ android {
         applicationId "com.jielu.timetable"
         minSdk 24
         targetSdk 34
-        versionCode 48
-        versionName "1.13.0-beta8"
+        versionCode 49
+        versionName "1.13.0-beta9"
         resConfigs "zh", "en"
     }
 
@@ -64,6 +64,13 @@ android {
         buildConfig true
     }
 
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            returnDefaultValues = true
+        }
+    }
+
     packagingOptions {
         resources {
             excludes += ["META-INF/*.kotlin_module"]
@@ -86,4 +93,8 @@ dependencies {
 
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20240303"
+    testImplementation "org.robolectric:robolectric:4.14.1"
+    testImplementation "androidx.test.ext:junit:1.2.1"
+    testImplementation "androidx.compose.ui:ui-test-junit4"
+    debugImplementation "androidx.compose.ui:ui-test-manifest"
 }

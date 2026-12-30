@@ -118,6 +118,13 @@ object ReleaseNotes {
                 "底部弹层全屏覆盖整个屏幕",
                 "提示条绘制在弹层之上，调试中心提示条测试可见"
             )
+        ),
+        ReleaseNote(
+            versionCode = 49,
+            versionName = "1.13.0-beta9",
+            items = listOf(
+                "修复底部弹层上滑展开时闪退的问题"
+            )
         )
     )
 
