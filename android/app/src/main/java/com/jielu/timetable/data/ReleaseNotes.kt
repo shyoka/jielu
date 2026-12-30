@@ -61,6 +61,13 @@ object ReleaseNotes {
                 "检查更新检测到新版本时直接显示更新内容",
                 "正式版更新日志合并 beta 版改动，不再单列每个 beta 版本"
             )
+        ),
+        ReleaseNote(
+            versionCode = 42,
+            versionName = "1.13.0-beta2",
+            items = listOf(
+                "修复应用退到后台再回来时时间与课程进度不更新的问题"
+            )
         )
     )
 

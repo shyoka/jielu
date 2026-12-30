@@ -1,5 +1,17 @@
 package com.jielu.timetable.wear.ui
 
+import androidx.compose.animation.core.tween
+
+import androidx.compose.animation.togetherWith
+
+import androidx.compose.animation.scaleIn
+
+import androidx.compose.animation.fadeOut
+
+import androidx.compose.animation.fadeIn
+
+import androidx.compose.animation.AnimatedContent
+
 import kotlinx.coroutines.delay
 
 import androidx.compose.runtime.derivedStateOf
@@ -1014,7 +1026,20 @@ private fun AdjustmentWizard(
     var weekOffset by remember { mutableStateOf(0) }
     BackHandler(enabled = step > 0) { step -= 1 }
 
-    when (step) {
+    // 每一步之间按 Wraive 的方式缩放淡入切换，而不是硬切
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            (
+                fadeIn(tween(220)) + scaleIn(
+                    initialScale = 0.85f,
+                    animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+                )
+                ).togetherWith(fadeOut(tween(120)))
+        },
+        label = "adjust-wizard"
+    ) { currentStep ->
+    when (currentStep) {
         0 -> ScrollColumn(
             state = rememberTransformingLazyColumnState(),
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1146,6 +1171,7 @@ private fun AdjustmentWizard(
                 }
             }
         }
+    }
     }
 }
 
@@ -1370,10 +1396,14 @@ private fun PeriodsScreen(
     onBack: () -> Unit
 ) {
     val periods = data?.periods?.takeIf { it.isNotEmpty() } ?: LocalOverrides.DEFAULT_PERIODS
+    val listState = rememberTransformingLazyColumnState()
+    val scope = rememberCoroutineScope()
     var hint by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Int?>(null) }
+    var pendingReveal by remember { mutableStateOf<RevealState?>(null) }
     ScrollColumn(
-        state = rememberTransformingLazyColumnState(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 24.dp)
     ) {
@@ -1384,7 +1414,7 @@ private fun PeriodsScreen(
             ) {
                 Text(text = "作息时间", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = hint.ifBlank { "点一节改上下课时间" },
+                    text = hint.ifBlank { "点一节修改 · 左滑更改或删除" },
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = if (hint.isBlank()) JieluColors.Muted else MaterialTheme.colorScheme.primary
                 )
@@ -1392,13 +1422,23 @@ private fun PeriodsScreen(
         }
         items(periods.size) { index ->
             val period = periods[index]
-            Chip(
+            SwipeActionRow(
+                onEdit = { onEdit(index) },
+                onRequestDelete = { reveal ->
+                    pendingDelete = index
+                    pendingReveal = reveal
+                },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("第 ${index + 1} 节") },
-                secondaryLabel = { Text("${period.start} – ${period.end}") },
-                onClick = { onEdit(index) },
-                colors = ChipDefaults.secondaryChipColors()
-            )
+                listState = listState
+            ) {
+                Chip(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("第 ${index + 1} 节") },
+                    secondaryLabel = { Text("${period.start} – ${period.end}") },
+                    onClick = { onEdit(index) },
+                    colors = ChipDefaults.secondaryChipColors()
+                )
+            }
         }
         item {
             Chip(
@@ -1437,6 +1477,34 @@ private fun PeriodsScreen(
             confirmRestore = false
             val synced = ScheduleStore.setPeriods(LocalOverrides.DEFAULT_PERIODS)
             hint = "已恢复默认作息" + if (synced > 0) " · $synced 门课程同步" else ""
+        }
+    )
+
+    val targetIndex = pendingDelete
+    ConfirmDeleteDialog(
+        visible = targetIndex != null,
+        title = "删除第 ${(targetIndex ?: 0) + 1} 节？",
+        message = "删除后这一节会从作息里移除，后面的节次与绑定课程会跟着调整。",
+        onDismiss = {
+            val reveal = pendingReveal
+            pendingDelete = null
+            pendingReveal = null
+            scope.launch { reveal?.animateTo(RevealValue.Covered) }
+        },
+        onConfirm = {
+            val index = targetIndex
+            val reveal = pendingReveal
+            pendingDelete = null
+            pendingReveal = null
+            reveal?.let { state -> scope.launch { state.snapTo(RevealValue.Covered) } }
+            if (index != null) {
+                val synced = ScheduleStore.removePeriod(index)
+                hint = if (synced >= 0) {
+                    "已删除第 ${index + 1} 节" + if (synced > 0) " · $synced 门课程同步" else ""
+                } else {
+                    "至少保留一节作息"
+                }
+            }
         }
     )
 }

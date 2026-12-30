@@ -1,5 +1,15 @@
 package com.jielu.timetable.wear.ui
 
+import androidx.lifecycle.LifecycleEventObserver
+
+import androidx.lifecycle.Lifecycle
+
+import androidx.compose.ui.platform.LocalLifecycleOwner
+
+import androidx.compose.runtime.mutableIntStateOf
+
+import androidx.compose.runtime.DisposableEffect
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -104,7 +114,21 @@ import kotlinx.coroutines.launch
 @Composable
 fun rememberNowState(secondsTick: Boolean = false): State<LocalDateTime> {
     val state = remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(secondsTick) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeKey by remember { mutableIntStateOf(0) }
+    // 退到后台再回来时立即按当前时间刷新，并重新对齐计时，避免进度停在退后台前
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                state.value = LocalDateTime.now()
+                resumeKey++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(secondsTick, resumeKey) {
+        state.value = LocalDateTime.now()
         while (true) {
             val current = LocalDateTime.now()
             val wait = if (secondsTick) {

@@ -10,7 +10,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
@@ -29,13 +30,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.util.lerp
 import androidx.wear.compose.material3.MaterialTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * 二级及以下的页面栈，作为独立的一层盖在 Pager 之上。
@@ -168,13 +172,50 @@ fun <T : Any> StackLayer(
             .pointerInput(stack.size, canPop) {
                 // 最底层的引导页不允许右滑退出，必须走完流程
                 if (!canPop) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        if (!leaving) swiping = true
-                    },
-                    onDragEnd = {
-                        if (leaving) return@detectHorizontalDragGestures
-                        // Wear 的阈值：划过一半（progress < 0.5）就算返回
+                // 在 Initial 阶段先看手指方向：只接管向右滑（返回），
+                // 左滑 / 竖滑完全不消费，留给列表里的左滑选项和滚动。
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var tracking = false
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    val slop = viewConfiguration.touchSlop
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val dx = change.positionChange().x
+                        val dy = change.positionChange().y
+                        if (!tracking) {
+                            totalDx += dx
+                            totalDy += dy
+                            if (abs(totalDx) > slop || abs(totalDy) > slop) {
+                                if (totalDx > 0f && abs(totalDx) > abs(totalDy) && !leaving) {
+                                    tracking = true
+                                    swiping = true
+                                    change.consume()
+                                    val delta = -totalDx / size.width.toFloat()
+                                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        progress.snapTo((progress.value + delta).coerceIn(0f, 1f))
+                                    }
+                                } else if (abs(totalDx) > abs(totalDy)) {
+                                    // 左滑交给子树（SwipeToReveal）
+                                    break
+                                } else {
+                                    // 竖滑交给列表
+                                    break
+                                }
+                            }
+                        } else if (!leaving) {
+                            change.consume()
+                            swiping = true
+                            val delta = -dx / size.width.toFloat()
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                progress.snapTo((progress.value + delta).coerceIn(0f, 1f))
+                            }
+                        }
+                    }
+                    if (tracking && !leaving) {
                         if (progress.value < 0.5f) {
                             requestBack()
                         } else {
@@ -183,27 +224,8 @@ fun <T : Any> StackLayer(
                                 swiping = false
                             }
                         }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            progress.animateTo(1f, SwipeSpec)
-                            swiping = false
-                        }
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        // 退场动画期间不再接管拖动，免得把动画打断在半路
-                        if (!leaving) {
-                            change.consume()
-                            swiping = true
-                            // 向右拖 → 进度减小 → 当前页缩小 / 滑出
-                            val delta = -dragAmount / size.width.toFloat()
-                            // UNDISPATCHED 让 snapTo 当场生效，拖动跟手且不会排到下一帧
-                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                progress.snapTo((progress.value + delta).coerceIn(0f, 1f))
-                            }
-                        }
                     }
-                )
+                }
             }
     ) {
         // 栈里只有这一级时，下面露出的是 Pager；滑动时给背景也铺一层背景遮罩

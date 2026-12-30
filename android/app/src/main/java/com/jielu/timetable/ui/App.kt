@@ -1,5 +1,11 @@
 package com.jielu.timetable.ui
 
+import androidx.lifecycle.LifecycleEventObserver
+
+import androidx.lifecycle.Lifecycle
+
+import androidx.compose.ui.platform.LocalLifecycleOwner
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -291,10 +297,21 @@ fun TodayScreen(
     DisposableEffect(listState) {
         onDispose { onScrollActive(false) }
     }
+    // 退到后台再回来时立即按当前时间刷新，避免进度停在退后台之前
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // 最后 1 分钟且开了开关时，改成每秒刷新显示秒数
-    val now by produceState(LocalDateTime.now(), data, secondsLastMinute) {
+    val now by produceState(LocalDateTime.now(), data, secondsLastMinute, resumeTick) {
         while (true) {
             val current = LocalDateTime.now()
+            value = current
             val mins = current.hour * 60 + current.minute
             val active = data?.stateAt(current.toLocalDate(), mins) as? CourseState.Active
             val fast = secondsLastMinute && active != null && active.leftMinutes <= 1
@@ -305,7 +322,6 @@ fun TodayScreen(
                     20_000L
                 }
             )
-            value = LocalDateTime.now()
         }
     }
     val today = now.toLocalDate()
