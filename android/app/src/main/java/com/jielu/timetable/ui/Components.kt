@@ -132,10 +132,10 @@ fun ExpressiveLoading(
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             keyframes {
-                durationMillis = 2000
+                durationMillis = 4000
                 1f at 0
-                1.9f at 260 using CubicBezierEasing(0.2f, 0f, 0f, 1f)
-                1f at 2000 using CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+                1.7f at 2000 using CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+                1f at 4000 using CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
             }
         ),
         label = "tail"

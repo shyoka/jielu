@@ -86,7 +86,7 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("加载动画") },
-                secondaryLabel = { Text("圆点绕透明圆轨道 · 带拖尾") },
+                secondaryLabel = { Text("圆点绕透明圆轨道 · 尾迹等粗缓慢伸缩") },
                 onClick = { onPush(SettingsRoute.DebugLoading) }
             )
         }
@@ -276,7 +276,7 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
             ) {
                 Text(text = "加载动画", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "圆点绕透明圆轨道旋转 · 带拖尾",
+                    text = "圆点绕透明圆轨道旋转 · 尾迹等粗缓慢伸缩",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
@@ -295,7 +295,7 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
         }
         item {
             Text(
-                text = "一个实心圆点绕着透明的圆轨道旋转，身后拖着渐隐的尾巴；这一页会一直显示，返回调试中心即可离开。",
+                text = "一个实心圆点绕着透明的圆轨道旋转，身后拖着与圆点等粗同色的尾巴，长度缓慢变长再慢慢恢复；这一页会一直显示，返回调试中心即可离开。",
                 style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,

@@ -107,6 +107,13 @@ object ReleaseNotes {
             items = listOf(
                 "加载动画拖尾改为与圆点等粗同色，每 2 秒快速变长后慢慢恢复原长"
             )
+        ),
+        ReleaseNote(
+            versionCode = 50,
+            versionName = "1.13.0-beta8",
+            items = listOf(
+                "加载动画拖尾改为缓慢变长再慢慢恢复"
+            )
         )
     )
 

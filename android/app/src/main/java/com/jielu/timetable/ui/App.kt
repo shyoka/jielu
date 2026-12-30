@@ -215,19 +215,6 @@ fun JieluApp() {
                 scrolling = listScrolling
             )
 
-            if (toast.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 104.dp, start = 24.dp, end = 24.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.inverseSurface)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Text(toast, color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 13.sp)
-                }
-            }
-
             if (progressDemo) {
                 // 调试中心的进度条测试：10 秒内从 0 走到 100%
                 BackHandler(enabled = true) { progressDemo = false }
@@ -298,7 +285,7 @@ fun JieluApp() {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "圆点绕透明圆轨道旋转 · 带渐隐拖尾\n点按任意处返回",
+                            "圆点绕透明圆轨道旋转 · 尾迹等粗同色缓慢伸缩\n点按任意处返回",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
@@ -321,6 +308,20 @@ fun JieluApp() {
                     toast = "回到课表，看圆环从零转起"
                 }
             )
+
+            // 提示条画在弹层之上，弹层里的“提示条”测试与操作反馈才不会被遮住
+            if (toast.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 104.dp, start = 24.dp, end = 24.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.inverseSurface)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(toast, color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 13.sp)
+                }
+            }
 
             autoUpdate?.let { info ->
                 UpdateDialog(info = info, onDismiss = { autoUpdate = null })

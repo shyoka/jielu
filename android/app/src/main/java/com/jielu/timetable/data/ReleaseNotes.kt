@@ -109,6 +109,15 @@ object ReleaseNotes {
             items = listOf(
                 "加载动画拖尾改为与圆点等粗同色，每 2 秒快速变长后慢慢恢复原长"
             )
+        ),
+        ReleaseNote(
+            versionCode = 48,
+            versionName = "1.13.0-beta8",
+            items = listOf(
+                "加载动画拖尾改为缓慢变长再慢慢恢复",
+                "底部弹层全屏覆盖整个屏幕",
+                "提示条绘制在弹层之上，调试中心提示条测试可见"
+            )
         )
     )
 

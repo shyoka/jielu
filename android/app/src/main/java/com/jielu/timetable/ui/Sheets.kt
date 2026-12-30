@@ -1,5 +1,9 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+
+import androidx.compose.foundation.layout.statusBarsPadding
+
 import androidx.compose.ui.layout.onSizeChanged
 
 import androidx.compose.ui.input.pointer.positionChange
@@ -196,18 +200,8 @@ fun SheetLayer(
     val prefs by AppPrefs.prefs.collectAsState()
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    // 底部弹层盖在主界面之上，主界面的提示条会被它挡住；这里放一条弹层自己的提示
-    var notice by remember { mutableStateOf("") }
-    LaunchedEffect(notice) {
-        if (notice.isNotBlank()) {
-            delay(2200)
-            notice = ""
-        }
-    }
-    val notify: (String) -> Unit = { message ->
-        notice = message
-        onToast(message)
-    }
+    // 提示条由 App 顶层统一绘制在弹层之上，这里直接用全局提示
+    val notify: (String) -> Unit = onToast
 
     // 0 = 原来的底部弹层高度（最高 620dp）；1 = 全屏二级页形态（锁定，不能再下滑）
     var expand by remember { mutableFloatStateOf(0f) }
@@ -231,9 +225,7 @@ fun SheetLayer(
                 ) { if (expand < 0.5f) onDismiss() }
         )
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
+            modifier = Modifier.fillMaxSize()
         ) {
             val fullPx = constraints.maxHeight.toFloat()
             val density = LocalDensity.current
@@ -320,6 +312,8 @@ fun SheetLayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (expand > 0f) Modifier.fillMaxHeight() else Modifier.heightIn(max = 620.dp))
+                        .then(if (expand > 0f) Modifier.statusBarsPadding() else Modifier)
+                        .navigationBarsPadding()
                         .onSizeChanged { if (expand == 0f) naturalPx = it.height }
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
@@ -393,16 +387,6 @@ fun SheetLayer(
                     onOpen = { onReplace(it) },
                     onToast = notify,
                     onClose = onDismiss
-                )
-            }
-            if (notice.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = notice,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
                 )
             }
                 }
