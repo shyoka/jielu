@@ -54,92 +54,17 @@ object ReleaseNotes {
             )
         ),
         ReleaseNote(
-            versionCode = 41,
-            versionName = "1.13.0-beta1",
+            versionCode = 52,
+            versionName = "1.13.0",
             items = listOf(
-                "更新公告标出平台（双端 / 手机 / 手表）与编译 AI（1.8.0 为 MiniMax，其余 DeepSeek）",
+                "更新公告标注平台（双端 / 手机 / 手表）与编译 AI；正式版日志合并测试版改动",
                 "检查更新检测到新版本时直接显示更新内容",
-                "正式版更新日志合并 beta 版改动，不再单列每个 beta 版本"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 42,
-            versionName = "1.13.0-beta2",
-            items = listOf(
-                "修复应用退到后台再回来时时间与课程进度不更新的问题"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 43,
-            versionName = "1.13.0-beta3",
-            items = listOf(
-                "设置首页精简，同类型设置合并进二级菜单",
-                "动画整体再加快一些",
+                "修复退到后台再回来时时间与课程进度不更新",
+                "设置首页精简，同类型设置合并进二级菜单；动画整体提速",
                 "调试中心分组并加入时间滚轮、左滑删除、二级确认与 10 秒进度条测试",
-                "加载动画改为实心多边形：缓慢旋转，每秒快转一圈并变形"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 44,
-            versionName = "1.13.0-beta4",
-            items = listOf(
-                "加载动画删除圆形，变形改为渐变融合，并新增可选颜色",
-                "手机底部弹层支持上滑慢慢展开到全屏，全屏后下滑不再收起"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 45,
-            versionName = "1.13.0-beta5",
-            items = listOf(
-                "加载动画改为圆点绕透明圆轨道旋转，带渐隐拖尾",
-                "新增抹茶、海盐、薰衣草、蜜桃、燕麦等 M3E 柔和全局配色",
-                "手机底部弹层恢复原弹出方式；全屏后下滑不再收起或露出上一界面"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 46,
-            versionName = "1.13.0-beta6",
-            items = listOf(
-                "底部弹层按原方式弹出，上滑可慢慢拉成全屏；进入全屏后像二级页面一样锁定，下滑不会收起或露出上一界面"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 47,
-            versionName = "1.13.0-beta7",
-            items = listOf(
-                "加载动画拖尾改为与圆点等粗同色，每 2 秒快速变长后慢慢恢复原长"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 48,
-            versionName = "1.13.0-beta8",
-            items = listOf(
-                "加载动画拖尾改为缓慢变长再慢慢恢复",
-                "底部弹层全屏覆盖整个屏幕",
-                "提示条绘制在弹层之上，调试中心提示条测试可见"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 49,
-            versionName = "1.13.0-beta9",
-            items = listOf(
-                "修复底部弹层上滑展开时闪退的问题"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 50,
-            versionName = "1.13.0-beta10",
-            items = listOf(
-                "新增错误报告页：闪退后下次启动查看错误日志，可复制报告、退出或清除恢复正常",
-                "调试中心新增崩溃测试，可模拟错误卡死跳转错误报告页",
-                "加固底部弹层上滑手势并记录最近操作日志"
-            )
-        ),
-        ReleaseNote(
-            versionCode = 51,
-            versionName = "1.13.0-beta11",
-            items = listOf(
-                "回滚底部弹层：移除自定义上滑全屏手势，恢复为原来的弹出方式，修复上滑时卡死/闪退"
+                "加载动画换新：圆点绕透明轨道旋转，拖尾等粗同色并缓慢伸缩",
+                "新增全局错误报告页与调试中心崩溃测试",
+                "新增抹茶、海盐、薰衣草、蜜桃、燕麦等 M3E 柔和全局配色"
             )
         )
     )
