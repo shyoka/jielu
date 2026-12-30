@@ -1,5 +1,13 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.runtime.snapshotFlow
+
+import androidx.compose.material3.SheetValue
+
+import androidx.compose.foundation.layout.fillMaxHeight
+
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.animation.core.tween
 
 import com.jielu.timetable.data.UpdateInfo
@@ -169,7 +177,20 @@ fun SheetLayer(
     if (sheet == null) return
     val data by ScheduleStore.data.collectAsState()
     val prefs by AppPrefs.prefs.collectAsState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 半屏打开，往上滑可以慢慢拉成全屏；一旦到过全屏就锁住，下滑不再收起（用关闭按钮或返回键关闭）
+    val sheetLock = remember { mutableStateOf(false) }
+    val sheetConfirm = remember {
+        { target: SheetValue -> !(sheetLock.value && target != SheetValue.Expanded) }
+    }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = false,
+        confirmValueChange = sheetConfirm
+    )
+    LaunchedEffect(sheetState) {
+        snapshotFlow { sheetState.currentValue }.collect { value ->
+            if (value == SheetValue.Expanded) sheetLock.value = true
+        }
+    }
     // 底部弹层盖在主界面之上，主界面的提示条会被它挡住；这里放一条弹层自己的提示
     var notice by remember { mutableStateOf("") }
     LaunchedEffect(notice) {
@@ -187,10 +208,11 @@ fun SheetLayer(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        BackHandler(enabled = true) { onDismiss() }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
@@ -2201,6 +2223,56 @@ private fun AppearanceContent(prefs: UiPrefs, onClose: () -> Unit) {
                 checked = prefs.hideFinished,
                 onCheckedChange = { AppPrefs.setHideFinished(it) }
             )
+        }
+        Text("加载动画颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            LoadingColors.all.forEach { option ->
+                val selected = prefs.loadingColor == option.key
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { AppPrefs.setLoadingColor(option.key) }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer {
+                                rotationZ = if (selected) 8f else 0f
+                                val s = if (selected) 1.06f else 1f
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(OrganicShapes.cookie9)
+                            .background(option.color ?: scheme.primary)
+                            .then(
+                                if (selected) Modifier.border(2.dp, scheme.onSurface, OrganicShapes.cookie9)
+                                else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Text(
+                                "✓",
+                                fontSize = 11.sp,
+                                color = if (option.color == null) scheme.onPrimary else Color.White
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        option.label,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        color = if (selected) scheme.primary else scheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

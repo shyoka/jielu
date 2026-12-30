@@ -1,5 +1,9 @@
 package com.jielu.timetable.wear
 
+import com.jielu.timetable.wear.ui.LocalLoadingColor
+
+import com.jielu.timetable.wear.ui.LoadingColors
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -95,7 +99,13 @@ fun WearApp() {
     val settings by SettingsStore.settings.collectAsState()
     JieluWearTheme(settings.palette) {
         // 列表鱼眼是否生效由设置统一提供：方屏默认关、圆屏默认开，可在设置 / 引导里改
-        CompositionLocalProvider(LocalFisheye provides settings.fisheye) {
+        CompositionLocalProvider(
+            LocalFisheye provides settings.fisheye,
+            LocalLoadingColor provides LoadingColors.resolve(
+                settings.loadingColor,
+                MaterialTheme.colorScheme.primary
+            )
+        ) {
             if (settings.hintVersion != BuildConfig.VERSION_CODE) {
                 // 初次启动或更新后：先走三步引导（欢迎 → 鱼眼 → 进度条样式），
                 // 选完才进主界面；之后只有在调试中心重置才会再出现

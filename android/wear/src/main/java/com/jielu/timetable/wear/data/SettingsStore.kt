@@ -40,7 +40,9 @@ data class WearSettings(
     /** 首页进度环样式：arc | wavy | flow | liquid。 */
     val ringStyle: String = "arc",
     /** 课程结束前最后一分钟改用秒倒计时。 */
-    val secondsLastMinute: Boolean = true
+    val secondsLastMinute: Boolean = true,
+    /** 加载动画颜色：auto 跟随主题，其余见 LoadingColors。 */
+    val loadingColor: String = "auto"
 )
 
 object SettingsStore {
@@ -54,6 +56,7 @@ object SettingsStore {
     private const val KEY_HINT_VERSION = "hintVersion"
     private const val KEY_RING_STYLE = "ringStyle"
     private const val KEY_SECONDS_LAST_MINUTE = "secondsLastMinute"
+    private const val KEY_LOADING_COLOR = "loadingColor"
 
     private var appContext: Context? = null
 
@@ -79,7 +82,8 @@ object SettingsStore {
             warmupAll = prefs.getBoolean(KEY_WARMUP_ALL, false),
             hintVersion = prefs.getInt(KEY_HINT_VERSION, 0),
             ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc",
-            secondsLastMinute = prefs.getBoolean(KEY_SECONDS_LAST_MINUTE, true)
+            secondsLastMinute = prefs.getBoolean(KEY_SECONDS_LAST_MINUTE, true),
+            loadingColor = prefs.getString(KEY_LOADING_COLOR, "auto") ?: "auto"
         )
     }
 
@@ -121,6 +125,11 @@ object SettingsStore {
     fun setSecondsLastMinute(value: Boolean) {
         update { it.copy(secondsLastMinute = value) }
         persist { putBoolean(KEY_SECONDS_LAST_MINUTE, value) }
+    }
+
+    fun setLoadingColor(value: String) {
+        update { it.copy(loadingColor = value) }
+        persist { putString(KEY_LOADING_COLOR, value) }
     }
 
     /** 这一版的提示已经看过了。 */

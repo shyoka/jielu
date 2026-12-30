@@ -118,13 +118,16 @@ private val ShapeEasings = listOf(
     CubicBezierEasing(0.50f, 0.00f, 1.00f, 0.70f),
     CubicBezierEasing(0.60f, 0.05f, 0.92f, 0.58f)
 )
-private const val LOADING_SHAPES = 5
+private val LoadingBlend = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+/** 去掉圆形，只保留圆角方形（超椭圆）、三角形、五边形、六边形。 */
+private const val LOADING_SHAPES = 4
 
-/** 单个采样角上的形状点：0 圆、1 圆角方形（超椭圆）、2/3/4 三角 / 五边 / 六边形。 */
+public val LocalLoadingColor = androidx.compose.runtime.staticCompositionLocalOf<Color?> { null }
+
+/** 单个采样角上的形状点：0 圆角方形、1 三角、2 五边形、3 六边形。 */
 private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
     return when (shape) {
-        0 -> Offset(cos(angle) * radius * 0.94f, sin(angle) * radius * 0.94f)
-        1 -> {
+        0 -> {
             val c = cos(angle)
             val s = sin(angle)
             val e = 2f / 4.6f
@@ -135,8 +138,8 @@ private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
         }
         else -> {
             val sides = when (shape) {
-                2 -> 3
-                3 -> 5
+                1 -> 3
+                2 -> 5
                 else -> 6
             }
             val sector = 2f * PI.toFloat() / sides
@@ -149,18 +152,35 @@ private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
     }
 }
 
+private fun buildLoadingPath(shape: Int, center: Offset, base: Float, scale: Float): Path {
+    val steps = 72
+    val path = Path()
+    for (i in 0 until steps) {
+        val angle = i / steps.toFloat() * 2f * PI.toFloat()
+        val p = loadingShapePoint(shape, angle, base * scale)
+        val x = center.x + p.x
+        val y = center.y + p.y
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
 /**
  * Material 3 Expressive 风格的不规则实心加载指示器。
  *
- * 实心轮廓在圆、圆角方形、三角形、五边形、六边形之间切换；平时缓慢旋转，
- * 每过 1 秒快速旋转一整圈并同时变形到下一个形状。全部用 Canvas 画。
+ * 实心多边形在圆角方形、三角形、五边形、六边形之间切换（不含圆形）；平常缓慢旋转，
+ * 每过 1 秒快速旋转一整圈，同时用渐变融合的方式变成下一个图形。
  */
 @Composable
 fun ExpressiveLoading(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = Color.Unspecified,
     size: Dp = 34.dp
 ) {
+    val tint = if (color == Color.Unspecified) {
+        LocalLoadingColor.current ?: MaterialTheme.colorScheme.primary
+    } else color
     val morph = remember { Animatable(0f) }
     val quickSpin = remember { Animatable(0f) }
     var shapeIndex by remember { mutableStateOf(0) }
@@ -198,21 +218,20 @@ fun ExpressiveLoading(
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val shapeA = shapeIndex % LOADING_SHAPES
         val shapeB = (shapeIndex + 1) % LOADING_SHAPES
-        val progress = morph.value.coerceIn(0f, 1f)
+        val blend = LoadingBlend.transform(morph.value.coerceIn(0f, 1f))
         val base = half * 0.72f
-        val steps = 72
-        val outline = Path()
-        for (i in 0 until steps) {
-            val angle = i / steps.toFloat() * 2f * PI.toFloat()
-            val a = loadingShapePoint(shapeA, angle, base)
-            val b = loadingShapePoint(shapeB, angle, base)
-            val x = center.x + a.x + (b.x - a.x) * progress
-            val y = center.y + a.y + (b.y - a.y) * progress
-            if (i == 0) outline.moveTo(x, y) else outline.lineTo(x, y)
-        }
-        outline.close()
+        val pathA = buildLoadingPath(shapeA, center, base, 1f)
+        val pathB = buildLoadingPath(shapeB, center, base, 0.88f + 0.12f * blend)
         rotate(baseSpin * 360f + quickSpin.value * 360f, pivot = center) {
-            drawPath(outline, color)
+            if (blend <= 0.001f) {
+                drawPath(pathA, tint)
+            } else if (blend >= 0.999f) {
+                drawPath(pathB, tint)
+            } else {
+                // 渐变融合：旧图形淡出，新图形从略小处淡入，交叠处自然融合
+                drawPath(pathA, tint.copy(alpha = 1f - blend))
+                drawPath(pathB, tint.copy(alpha = blend))
+            }
         }
     }
 }
@@ -970,4 +989,21 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
             OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(22.dp)) { Text("稍后") }
         }
     )
+}
+
+/** 加载动画可选颜色：默认跟随主题，也可以单独选一套 M3E 配色。 */
+data class LoadingColorOption(val key: String, val label: String, val color: Color?)
+
+object LoadingColors {
+    val all = listOf(
+        LoadingColorOption("auto", "跟随主题", null),
+        LoadingColorOption("mint", "薄荷", Color(0xFF2E9B79)),
+        LoadingColorOption("peach", "蜜桃", Color(0xFFD97757)),
+        LoadingColorOption("sky", "晴空", Color(0xFF4B8FD9)),
+        LoadingColorOption("lemon", "柠檬", Color(0xFFD9A21B)),
+        LoadingColorOption("lilac", "丁香", Color(0xFF8B72D6))
+    )
+
+    fun resolve(key: String, fallback: Color): Color =
+        all.firstOrNull { it.key == key }?.color ?: fallback
 }

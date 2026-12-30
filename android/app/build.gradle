@@ -21,8 +21,8 @@ android {
         applicationId "com.jielu.timetable"
         minSdk 24
         targetSdk 34
-        versionCode 43
-        versionName "1.13.0-beta3"
+        versionCode 44
+        versionName "1.13.0-beta4"
         resConfigs "zh", "en"
     }
 

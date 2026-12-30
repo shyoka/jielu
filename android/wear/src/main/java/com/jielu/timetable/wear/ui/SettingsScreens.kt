@@ -523,6 +523,21 @@ private fun AppearanceScreen(
                 onClick = onOpenRing
             )
         }
+        item { SectionLabel("加载动画颜色") }
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                LoadingColorRow(settings.loadingColor) { SettingsStore.setLoadingColor(it) }
+                val label = LoadingColors.all.firstOrNull { it.key == settings.loadingColor }?.label ?: "跟随主题"
+                Text(
+                    text = "当前：$label",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted
+                )
+            }
+        }
         item { BackChip("返回设置", onBack) }
     }
 }
@@ -893,6 +908,47 @@ private fun PaletteRow(selectedKey: String) {
                             text = "✓",
                             style = MaterialTheme.typography.bodyExtraSmall,
                             color = Color(palette.onAccent)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LoadingColorRow(selectedKey: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LoadingColors.all.forEach { option ->
+            val selected = option.key == selectedKey
+            val color = option.color ?: MaterialTheme.colorScheme.primary
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelect(option.key) }
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(if (selected) 21.dp else 17.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                ) {
+                    if (selected) {
+                        Text(
+                            text = "✓",
+                            style = MaterialTheme.typography.bodyExtraSmall,
+                            color = if (option.color == null) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                Color.White
+                            }
                         )
                     }
                 }

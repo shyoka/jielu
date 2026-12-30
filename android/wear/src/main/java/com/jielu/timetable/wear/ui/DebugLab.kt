@@ -264,6 +264,7 @@ fun DebugScrollScreen(onBack: () -> Unit) {
 /** 一直显示加载动画的二级页：实心多边形缓慢旋转，每秒快转一圈并变形。 */
 @Composable
 fun DebugLoadingScreen(onBack: () -> Unit) {
+    val settings by SettingsStore.settings.collectAsState()
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -295,12 +296,25 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
         }
         item {
             Text(
-                text = "实心多边形平时缓慢旋转，每过 1 秒快速旋转一整圈并同时变形到下一个形状；这一页会一直显示，返回调试中心即可离开。",
+                text = "实心多边形平时缓慢旋转，每过 1 秒快速旋转一整圈并渐变融合成下一个形状；这一页会一直显示，返回调试中心即可离开。",
                 style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "颜色",
+                    style = MaterialTheme.typography.bodyExtraSmall,
+                    color = JieluColors.Muted
+                )
+                LoadingColorRow(settings.loadingColor) { SettingsStore.setLoadingColor(it) }
+            }
         }
         item { BackChip("返回调试中心", onBack) }
     }
@@ -310,6 +324,7 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
 /** 进度条测试：10 秒内从 0 走到 100%。 */
 @Composable
 fun DebugProgressScreen(onBack: () -> Unit) {
+    val settings by SettingsStore.settings.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(replay) {
@@ -345,6 +360,7 @@ fun DebugProgressScreen(onBack: () -> Unit) {
                 ProgressRing(
                     progress = { progress.value },
                     color = MaterialTheme.colorScheme.primary,
+                    style = settings.ringStyle,
                     modifier = Modifier.size(104.dp)
                 )
                 Text(

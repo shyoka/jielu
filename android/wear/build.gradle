@@ -21,8 +21,8 @@ android {
         applicationId "com.jielu.timetable.wear"
         minSdk 26
         targetSdk 34
-        versionCode 45
-        versionName "1.13.0-beta3"
+        versionCode 46
+        versionName "1.13.0-beta4"
     }
 
     signingConfigs {

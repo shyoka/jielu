@@ -1,5 +1,7 @@
 package com.jielu.timetable.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+
 import androidx.compose.animation.core.LinearEasing
 
 import androidx.compose.animation.core.Animatable
@@ -142,6 +144,12 @@ fun JieluApp() {
     }
 
     JieluTheme(Palettes.byKey(prefs.palette), dark, prefs.dynamicColor) {
+        CompositionLocalProvider(
+            LocalLoadingColor provides LoadingColors.resolve(
+                prefs.loadingColor,
+                MaterialTheme.colorScheme.primary
+            )
+        ) {
         // Surface 会把 LocalContentColor 设成 onBackground；缺了它，深色模式下
         // 没显式写颜色的文字会退回默认的黑色，直接看不见
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -323,6 +331,7 @@ fun JieluApp() {
             autoUpdate?.let { info ->
                 UpdateDialog(info = info, onDismiss = { autoUpdate = null })
             }
+        }
         }
         }
         }
