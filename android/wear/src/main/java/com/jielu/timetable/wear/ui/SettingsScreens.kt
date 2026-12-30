@@ -523,21 +523,6 @@ private fun AppearanceScreen(
                 onClick = onOpenRing
             )
         }
-        item { SectionLabel("加载动画颜色") }
-        item {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                LoadingColorRow(settings.loadingColor) { SettingsStore.setLoadingColor(it) }
-                val label = LoadingColors.all.firstOrNull { it.key == settings.loadingColor }?.label ?: "跟随主题"
-                Text(
-                    text = "当前：$label",
-                    style = MaterialTheme.typography.bodyExtraSmall,
-                    color = JieluColors.Muted
-                )
-            }
-        }
         item { BackChip("返回设置", onBack) }
     }
 }
@@ -882,74 +867,41 @@ private fun RingStyleScreen(onNotice: (String) -> Unit, onBack: () -> Unit) {
 
 @Composable
 private fun PaletteRow(selectedKey: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        WearPalettes.all.forEach { palette ->
-            val selected = palette.key == selectedKey
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable { SettingsStore.setPalette(palette.key) }
+        WearPalettes.all.chunked(4).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(if (selected) 23.dp else 19.dp)
-                        .clip(CircleShape)
-                        .background(Color(palette.accent))
-                ) {
-                    if (selected) {
-                        Text(
-                            text = "✓",
-                            style = MaterialTheme.typography.bodyExtraSmall,
-                            color = Color(palette.onAccent)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LoadingColorRow(selectedKey: String, onSelect: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LoadingColors.all.forEach { option ->
-            val selected = option.key == selectedKey
-            val color = option.color ?: MaterialTheme.colorScheme.primary
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .clickable { onSelect(option.key) }
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(if (selected) 21.dp else 17.dp)
-                        .clip(CircleShape)
-                        .background(color)
-                ) {
-                    if (selected) {
-                        Text(
-                            text = "✓",
-                            style = MaterialTheme.typography.bodyExtraSmall,
-                            color = if (option.color == null) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                Color.White
+                row.forEach { palette ->
+                    val selected = palette.key == selectedKey
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { SettingsStore.setPalette(palette.key) }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(if (selected) 23.dp else 19.dp)
+                                .clip(CircleShape)
+                                .background(Color(palette.accent))
+                        ) {
+                            if (selected) {
+                                Text(
+                                    text = "✓",
+                                    style = MaterialTheme.typography.bodyExtraSmall,
+                                    color = Color(palette.onAccent)
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }

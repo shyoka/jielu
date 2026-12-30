@@ -177,13 +177,13 @@ fun SheetLayer(
     if (sheet == null) return
     val data by ScheduleStore.data.collectAsState()
     val prefs by AppPrefs.prefs.collectAsState()
-    // 半屏打开，往上滑可以慢慢拉成全屏；一旦到过全屏就锁住，下滑不再收起（用关闭按钮或返回键关闭）
+    // 保持原来的弹出方式；全屏后锁住，下滑不再收起或露出上一界面（用关闭按钮或返回键关闭）
     val sheetLock = remember { mutableStateOf(false) }
     val sheetConfirm = remember {
         { target: SheetValue -> !(sheetLock.value && target != SheetValue.Expanded) }
     }
     val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = false,
+        skipPartiallyExpanded = true,
         confirmValueChange = sheetConfirm
     )
     LaunchedEffect(sheetState) {
@@ -212,7 +212,7 @@ fun SheetLayer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .heightIn(max = 620.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
@@ -1671,7 +1671,7 @@ private fun DebugContent(
     Text("动画测试", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
     Spacer(Modifier.height(6.dp))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DebugRow("加载动画", "实心多边形 · 慢转，每秒快转一圈并变形") {
+        DebugRow("加载动画", "圆点绕透明圆轨道旋转 · 带拖尾") {
             onClose()
             onDebugLoading()
         }
@@ -2079,37 +2079,41 @@ private fun AppearanceContent(prefs: UiPrefs, onClose: () -> Unit) {
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Palettes.all.forEach { palette ->
-                val active = !prefs.dynamicColor && palette.key == prefs.palette
-                val stamp by animateFloatAsState(
-                    targetValue = if (active) 1f else 0f,
-                    animationSpec = tween(360, easing = M3ESpatial),
-                    label = "palette-stamp"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .graphicsLayer {
-                            rotationZ = 10f * stamp
-                            val scale = 1f + 0.06f * stamp
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(OrganicShapes.cookie9)
-                        .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
-                        .then(if (active) Modifier.border(3.dp, scheme.onSurface, OrganicShapes.cookie9) else Modifier)
-                        .clickable {
-                            AppPrefs.setDynamicColor(false)
-                            AppPrefs.setPalette(palette.key)
-                        },
-                    contentAlignment = Alignment.Center
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Palettes.all.chunked(5).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    if (active) {
-                        Box(Modifier.size(11.dp).clip(CircleShape).background(Color.White))
+                    row.forEach { palette ->
+                        val active = !prefs.dynamicColor && palette.key == prefs.palette
+                        val stamp by animateFloatAsState(
+                            targetValue = if (active) 1f else 0f,
+                            animationSpec = tween(360, easing = M3ESpatial),
+                            label = "palette-stamp"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .graphicsLayer {
+                                    rotationZ = 10f * stamp
+                                    val scale = 1f + 0.06f * stamp
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .clip(OrganicShapes.cookie9)
+                                .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
+                                .then(if (active) Modifier.border(3.dp, scheme.onSurface, OrganicShapes.cookie9) else Modifier)
+                                .clickable {
+                                    AppPrefs.setDynamicColor(false)
+                                    AppPrefs.setPalette(palette.key)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (active) {
+                                Box(Modifier.size(11.dp).clip(CircleShape).background(Color.White))
+                            }
+                        }
                     }
                 }
             }
@@ -2223,56 +2227,6 @@ private fun AppearanceContent(prefs: UiPrefs, onClose: () -> Unit) {
                 checked = prefs.hideFinished,
                 onCheckedChange = { AppPrefs.setHideFinished(it) }
             )
-        }
-        Text("加载动画颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            LoadingColors.all.forEach { option ->
-                val selected = prefs.loadingColor == option.key
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { AppPrefs.setLoadingColor(option.key) }
-                        .padding(vertical = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .graphicsLayer {
-                                rotationZ = if (selected) 8f else 0f
-                                val s = if (selected) 1.06f else 1f
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .clip(OrganicShapes.cookie9)
-                            .background(option.color ?: scheme.primary)
-                            .then(
-                                if (selected) Modifier.border(2.dp, scheme.onSurface, OrganicShapes.cookie9)
-                                else Modifier
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) {
-                            Text(
-                                "✓",
-                                fontSize = 11.sp,
-                                color = if (option.color == null) scheme.onPrimary else Color.White
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        option.label,
-                        fontSize = 9.sp,
-                        maxLines = 1,
-                        color = if (selected) scheme.primary else scheme.onSurfaceVariant
-                    )
-                }
-            }
         }
     }
 }

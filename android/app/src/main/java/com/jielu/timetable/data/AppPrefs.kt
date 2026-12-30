@@ -17,8 +17,6 @@ data class UiPrefs(
     val hideFinished: Boolean = false,
     /** 课程结束前最后一分钟改用秒倒计时。 */
     val secondsLastMinute: Boolean = true,
-    /** 加载动画颜色：auto 跟随主题，其余见 LoadingColors。 */
-    val loadingColor: String = "auto",
     /** 进入软件时自动检查 GitHub 是否有新版本。 */
     val autoCheckUpdate: Boolean = true,
     /** 上次走完新手引导的 versionCode；版本变了或重置后会再出现一次。 */
@@ -34,7 +32,6 @@ object AppPrefs {
     private const val KEY_RING_STYLE = "ringStyle"
     private const val KEY_HIDE_FINISHED = "hideFinished"
     private const val KEY_SECONDS_LAST_MINUTE = "secondsLastMinute"
-    private const val KEY_LOADING_COLOR = "loadingColor"
     private const val KEY_ONBOARDING_VERSION = "onboardingVersion"
     private const val KEY_AUTO_CHECK_UPDATE = "autoCheckUpdate"
 
@@ -54,7 +51,6 @@ object AppPrefs {
             ringStyle = sp.getString(KEY_RING_STYLE, "arc") ?: "arc",
             hideFinished = sp.getBoolean(KEY_HIDE_FINISHED, false),
             secondsLastMinute = sp.getBoolean(KEY_SECONDS_LAST_MINUTE, true),
-            loadingColor = sp.getString(KEY_LOADING_COLOR, "auto") ?: "auto",
             autoCheckUpdate = sp.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
             onboardingVersion = sp.getInt(KEY_ONBOARDING_VERSION, 0)
         )
@@ -67,7 +63,6 @@ object AppPrefs {
     fun setRingStyle(value: String) = update { it.copy(ringStyle = value) }
     fun setHideFinished(value: Boolean) = update { it.copy(hideFinished = value) }
     fun setSecondsLastMinute(value: Boolean) = update { it.copy(secondsLastMinute = value) }
-    fun setLoadingColor(value: String) = update { it.copy(loadingColor = value) }
     fun setAutoCheckUpdate(value: Boolean) = update { it.copy(autoCheckUpdate = value) }
 
     /** 这一版的新手引导已经走完了。 */
@@ -89,7 +84,6 @@ object AppPrefs {
             ?.putString(KEY_RING_STYLE, next.ringStyle)
             ?.putBoolean(KEY_HIDE_FINISHED, next.hideFinished)
             ?.putBoolean(KEY_SECONDS_LAST_MINUTE, next.secondsLastMinute)
-            ?.putString(KEY_LOADING_COLOR, next.loadingColor)
             ?.putBoolean(KEY_AUTO_CHECK_UPDATE, next.autoCheckUpdate)
             ?.putInt(KEY_ONBOARDING_VERSION, next.onboardingVersion)
             ?.apply()

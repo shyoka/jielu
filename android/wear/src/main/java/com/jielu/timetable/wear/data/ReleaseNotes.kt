@@ -85,6 +85,14 @@ object ReleaseNotes {
                 "加载动画删除圆形，变形改为渐变融合，并新增可选颜色",
                 "进度条 10 秒测试按当前选择的进度条样式播放"
             )
+        ),
+        ReleaseNote(
+            versionCode = 47,
+            versionName = "1.13.0-beta5",
+            items = listOf(
+                "加载动画改为圆点绕透明圆轨道旋转，带渐隐拖尾",
+                "新增蜜桃、樱粉、燕麦、薄荷等 M3E 柔和全局配色"
+            )
         )
     )
 

@@ -110,129 +110,55 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 每种形状切换各用一条慢到快的曲线，而不是所有变换共用一条。 */
-private val ShapeEasings = listOf(
-    CubicBezierEasing(0.55f, 0.04f, 0.90f, 0.62f),
-    CubicBezierEasing(0.45f, 0.00f, 0.95f, 0.55f),
-    CubicBezierEasing(0.62f, 0.02f, 0.85f, 0.68f),
-    CubicBezierEasing(0.50f, 0.00f, 1.00f, 0.70f),
-    CubicBezierEasing(0.60f, 0.05f, 0.92f, 0.58f)
-)
-private val LoadingBlend = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-/** 去掉圆形，只保留圆角方形（超椭圆）、三角形、五边形、六边形。 */
-private const val LOADING_SHAPES = 4
-
-public val LocalLoadingColor = androidx.compose.runtime.staticCompositionLocalOf<Color?> { null }
-
-/** 单个采样角上的形状点：0 圆角方形、1 三角、2 五边形、3 六边形。 */
-private fun loadingShapePoint(shape: Int, angle: Float, radius: Float): Offset {
-    return when (shape) {
-        0 -> {
-            val c = cos(angle)
-            val s = sin(angle)
-            val e = 2f / 4.6f
-            Offset(
-                (if (c >= 0f) 1f else -1f) * abs(c).pow(e) * radius,
-                (if (s >= 0f) 1f else -1f) * abs(s).pow(e) * radius
-            )
-        }
-        else -> {
-            val sides = when (shape) {
-                1 -> 3
-                2 -> 5
-                else -> 6
-            }
-            val sector = 2f * PI.toFloat() / sides
-            val start = -PI.toFloat() / 2f
-            val t = ((angle - start) % sector + sector) % sector
-            val delta = abs(t - sector / 2f)
-            val r = radius * cos(sector / 2f) / cos(delta) * 0.95f
-            Offset(cos(angle) * r, sin(angle) * r)
-        }
-    }
-}
-
-private fun buildLoadingPath(shape: Int, center: Offset, base: Float, scale: Float): Path {
-    val steps = 72
-    val path = Path()
-    for (i in 0 until steps) {
-        val angle = i / steps.toFloat() * 2f * PI.toFloat()
-        val p = loadingShapePoint(shape, angle, base * scale)
-        val x = center.x + p.x
-        val y = center.y + p.y
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    path.close()
-    return path
-}
-
-/**
- * Material 3 Expressive 风格的不规则实心加载指示器。
- *
- * 实心多边形在圆角方形、三角形、五边形、六边形之间切换（不含圆形）；平常缓慢旋转，
- * 每过 1 秒快速旋转一整圈，同时用渐变融合的方式变成下一个图形。
- */
+/** M3E 圆点轨道加载：一个实心圆点绕透明圆轨道旋转，身后带渐隐拖尾。 */
 @Composable
 fun ExpressiveLoading(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
     size: Dp = 34.dp
 ) {
-    val tint = if (color == Color.Unspecified) {
-        LocalLoadingColor.current ?: MaterialTheme.colorScheme.primary
-    } else color
-    val morph = remember { Animatable(0f) }
-    val quickSpin = remember { Animatable(0f) }
-    var shapeIndex by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        var step = 0
-        while (true) {
-            delay(1000)
-            val next = (shapeIndex + 1) % LOADING_SHAPES
-            morph.snapTo(0f)
-            quickSpin.snapTo(0f)
-            val spinJob = launch {
-                quickSpin.animateTo(1f, tween(420, easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
-            }
-            morph.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 420,
-                    easing = ShapeEasings[step % ShapeEasings.size]
-                )
-            )
-            spinJob.join()
-            shapeIndex = next
-            step++
-        }
-    }
-    val baseTransition = rememberInfiniteTransition(label = "m3e-loading-slow")
-    val baseSpin by baseTransition.animateFloat(
+    val tint = if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color
+    val transition = rememberInfiniteTransition(label = "m3e-loading-orbit")
+    val turn by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing)),
-        label = "base-spin"
+        animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing)),
+        label = "orbit"
     )
     Canvas(modifier.size(size)) {
         val half = this.size.minDimension / 2f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val shapeA = shapeIndex % LOADING_SHAPES
-        val shapeB = (shapeIndex + 1) % LOADING_SHAPES
-        val blend = LoadingBlend.transform(morph.value.coerceIn(0f, 1f))
-        val base = half * 0.72f
-        val pathA = buildLoadingPath(shapeA, center, base, 1f)
-        val pathB = buildLoadingPath(shapeB, center, base, 0.88f + 0.12f * blend)
-        rotate(baseSpin * 360f + quickSpin.value * 360f, pivot = center) {
-            if (blend <= 0.001f) {
-                drawPath(pathA, tint)
-            } else if (blend >= 0.999f) {
-                drawPath(pathB, tint)
-            } else {
-                // 渐变融合：旧图形淡出，新图形从略小处淡入，交叠处自然融合
-                drawPath(pathA, tint.copy(alpha = 1f - blend))
-                drawPath(pathB, tint.copy(alpha = blend))
-            }
+        val radius = half * 0.68f
+        val stroke = this.size.minDimension * 0.17f
+        val head = turn * 2f * PI.toFloat()
+        val trail = 2.0f
+        val segments = 32
+        for (i in 0 until segments) {
+            val frac = 1f - i / segments.toFloat()
+            val start = head - trail * (i + 1) / segments
+            val span = trail / segments * 1.08f
+            drawArc(
+                color = tint.copy(alpha = frac * frac * 0.92f),
+                startAngle = Math.toDegrees(start.toDouble()).toFloat(),
+                sweepAngle = Math.toDegrees(span.toDouble()).toFloat(),
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(
+                    width = stroke * (0.45f + 0.55f * frac),
+                    cap = StrokeCap.Round
+                )
+            )
         }
+        val dotR = stroke * 0.62f
+        drawCircle(
+            color = tint,
+            radius = dotR,
+            center = Offset(
+                center.x + cos(head) * radius,
+                center.y + sin(head) * radius
+            )
+        )
     }
 }
 
@@ -989,21 +915,4 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit) {
             OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(22.dp)) { Text("稍后") }
         }
     )
-}
-
-/** 加载动画可选颜色：默认跟随主题，也可以单独选一套 M3E 配色。 */
-data class LoadingColorOption(val key: String, val label: String, val color: Color?)
-
-object LoadingColors {
-    val all = listOf(
-        LoadingColorOption("auto", "跟随主题", null),
-        LoadingColorOption("mint", "薄荷", Color(0xFF2E9B79)),
-        LoadingColorOption("peach", "蜜桃", Color(0xFFD97757)),
-        LoadingColorOption("sky", "晴空", Color(0xFF4B8FD9)),
-        LoadingColorOption("lemon", "柠檬", Color(0xFFD9A21B)),
-        LoadingColorOption("lilac", "丁香", Color(0xFF8B72D6))
-    )
-
-    fun resolve(key: String, fallback: Color): Color =
-        all.firstOrNull { it.key == key }?.color ?: fallback
 }

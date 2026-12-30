@@ -486,7 +486,7 @@ private fun OnboardingColor(
         onSkip = onSkip,
         eyebrow = "第 1 步 · 颜色",
         title = "选一个顺眼的颜色",
-        subtitle = "可以跟随壁纸动态取色，也可以从五套配色里挑一套。深浅模式会继续跟着系统走。",
+        subtitle = "可以跟随壁纸动态取色，也可以从多套柔和配色里挑一套。深浅模式会继续跟着系统走。",
         content = {
             Row(
                 modifier = Modifier
@@ -519,56 +519,59 @@ private fun OnboardingColor(
                 color = if (prefs.dynamicColor && supportsDynamic) scheme.onSurfaceVariant else scheme.onSurface
             )
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Palettes.all.forEach { palette ->
-                    val active = !prefs.dynamicColor && palette.key == prefs.palette
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .width(56.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable {
-                                AppPrefs.setDynamicColor(false)
-                                AppPrefs.setPalette(palette.key)
-                            }
-                            .padding(vertical = 4.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Palettes.all.chunked(5).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                // MD3E 有机形状：色块用九瓣曲奇轮廓
-                                .clip(OrganicShapes.cookie9)
-                                .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
-                                .then(
-                                    if (active) {
-                                        Modifier.border(3.dp, scheme.onSurface, OrganicShapes.cookie9)
-                                    } else {
-                                        Modifier
+                        row.forEach { palette ->
+                            val active = !prefs.dynamicColor && palette.key == prefs.palette
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(56.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        AppPrefs.setDynamicColor(false)
+                                        AppPrefs.setPalette(palette.key)
                                     }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (active) {
+                                    .padding(vertical = 4.dp)
+                            ) {
                                 Box(
-                                    Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White)
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(OrganicShapes.cookie9)
+                                        .background(palette.seed.copy(alpha = if (prefs.dynamicColor) 0.45f else 1f))
+                                        .then(
+                                            if (active) {
+                                                Modifier.border(3.dp, scheme.onSurface, OrganicShapes.cookie9)
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (active) {
+                                        Box(
+                                            Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = palette.label,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) scheme.primary else scheme.onSurfaceVariant
                                 )
                             }
                         }
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            text = palette.label,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) scheme.primary else scheme.onSurfaceVariant
-                        )
                     }
                 }
             }

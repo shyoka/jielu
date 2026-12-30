@@ -86,7 +86,7 @@ fun DebugLabScreen(onPush: (SettingsRoute) -> Unit, onBack: () -> Unit) {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("加载动画") },
-                secondaryLabel = { Text("实心多边形 · 每一秒快转并变形") },
+                secondaryLabel = { Text("圆点绕透明圆轨道 · 带拖尾") },
                 onClick = { onPush(SettingsRoute.DebugLoading) }
             )
         }
@@ -261,10 +261,9 @@ fun DebugScrollScreen(onBack: () -> Unit) {
     }
 }
 
-/** 一直显示加载动画的二级页：实心多边形缓慢旋转，每秒快转一圈并变形。 */
+/** 一直显示加载动画的二级页：圆点绕透明圆轨道旋转，带渐隐拖尾。 */
 @Composable
 fun DebugLoadingScreen(onBack: () -> Unit) {
-    val settings by SettingsStore.settings.collectAsState()
     ScrollColumn(
         state = rememberTransformingLazyColumnState(),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -277,7 +276,7 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
             ) {
                 Text(text = "加载动画", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "实心多边形 · 慢转，每秒快转一圈并变形",
+                    text = "圆点绕透明圆轨道旋转 · 带拖尾",
                     style = MaterialTheme.typography.bodyExtraSmall,
                     color = JieluColors.Muted,
                     textAlign = TextAlign.Center
@@ -296,25 +295,12 @@ fun DebugLoadingScreen(onBack: () -> Unit) {
         }
         item {
             Text(
-                text = "实心多边形平时缓慢旋转，每过 1 秒快速旋转一整圈并渐变融合成下一个形状；这一页会一直显示，返回调试中心即可离开。",
+                text = "一个实心圆点绕着透明的圆轨道旋转，身后拖着渐隐的尾巴；这一页会一直显示，返回调试中心即可离开。",
                 style = MaterialTheme.typography.bodyExtraSmall,
                 color = JieluColors.Muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-        item {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "颜色",
-                    style = MaterialTheme.typography.bodyExtraSmall,
-                    color = JieluColors.Muted
-                )
-                LoadingColorRow(settings.loadingColor) { SettingsStore.setLoadingColor(it) }
-            }
         }
         item { BackChip("返回调试中心", onBack) }
     }

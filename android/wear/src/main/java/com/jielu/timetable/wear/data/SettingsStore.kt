@@ -19,8 +19,13 @@ object WearPalettes {
     val moss = WearPalette("moss", "苔绿", 0xFFA6D2B8, 0xFF264F3C, 0xFFB8CDC0, 0xFF10301F)
     val iris = WearPalette("iris", "鸢尾", 0xFFCFBEF9, 0xFF453463, 0xFFCDC1D9, 0xFF2A1C42)
     val tide = WearPalette("tide", "潮汐", 0xFFA1CEE5, 0xFF234C5F, 0xFFB8C9D3, 0xFF0E2D3A)
+    // M3E 柔和低饱和配色
+    val peach = WearPalette("peach", "蜜桃", 0xFFFFC6B8, 0xFF6E3A2E, 0xFFE6C9C1, 0xFF35150F)
+    val sakura = WearPalette("sakura", "樱粉", 0xFFF4C2D0, 0xFF6B3A4A, 0xFFE4CAD2, 0xFF351A23)
+    val sand = WearPalette("sand", "燕麦", 0xFFEAD6B8, 0xFF5E4C33, 0xFFDED0BE, 0xFF2E2313)
+    val aqua = WearPalette("aqua", "薄荷", 0xFFB8E3D5, 0xFF2C584B, 0xFFC4DBD4, 0xFF0E2A21)
 
-    val all = listOf(clay, moss, iris, tide)
+    val all = listOf(clay, moss, iris, tide, peach, sakura, sand, aqua)
 
     fun byKey(key: String?): WearPalette = all.firstOrNull { it.key == key } ?: clay
 }
@@ -40,9 +45,7 @@ data class WearSettings(
     /** 首页进度环样式：arc | wavy | flow | liquid。 */
     val ringStyle: String = "arc",
     /** 课程结束前最后一分钟改用秒倒计时。 */
-    val secondsLastMinute: Boolean = true,
-    /** 加载动画颜色：auto 跟随主题，其余见 LoadingColors。 */
-    val loadingColor: String = "auto"
+    val secondsLastMinute: Boolean = true
 )
 
 object SettingsStore {
@@ -56,7 +59,6 @@ object SettingsStore {
     private const val KEY_HINT_VERSION = "hintVersion"
     private const val KEY_RING_STYLE = "ringStyle"
     private const val KEY_SECONDS_LAST_MINUTE = "secondsLastMinute"
-    private const val KEY_LOADING_COLOR = "loadingColor"
 
     private var appContext: Context? = null
 
@@ -82,8 +84,7 @@ object SettingsStore {
             warmupAll = prefs.getBoolean(KEY_WARMUP_ALL, false),
             hintVersion = prefs.getInt(KEY_HINT_VERSION, 0),
             ringStyle = prefs.getString(KEY_RING_STYLE, "arc") ?: "arc",
-            secondsLastMinute = prefs.getBoolean(KEY_SECONDS_LAST_MINUTE, true),
-            loadingColor = prefs.getString(KEY_LOADING_COLOR, "auto") ?: "auto"
+            secondsLastMinute = prefs.getBoolean(KEY_SECONDS_LAST_MINUTE, true)
         )
     }
 
@@ -125,11 +126,6 @@ object SettingsStore {
     fun setSecondsLastMinute(value: Boolean) {
         update { it.copy(secondsLastMinute = value) }
         persist { putBoolean(KEY_SECONDS_LAST_MINUTE, value) }
-    }
-
-    fun setLoadingColor(value: String) {
-        update { it.copy(loadingColor = value) }
-        persist { putString(KEY_LOADING_COLOR, value) }
     }
 
     /** 这一版的提示已经看过了。 */

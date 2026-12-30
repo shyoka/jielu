@@ -20,7 +20,13 @@ object Palettes {
         Palette("violet", "电光紫", Color(0xFF5D3FD3)),
         Palette("lime", "青苔绿", Color(0xFF2D6B2E)),
         Palette("tangerine", "日光橘", Color(0xFFB03A16)),
-        Palette("cobalt", "钴海蓝", Color(0xFF1556C9))
+        Palette("cobalt", "钴海蓝", Color(0xFF1556C9)),
+        // 以下为 Material 3 Expressive 的柔和低饱和色
+        Palette("matcha", "抹茶", Color(0xFF5F8A6E)),
+        Palette("sea", "海盐", Color(0xFF5C7FA3)),
+        Palette("lavender", "薰衣草", Color(0xFF8575B8)),
+        Palette("peach", "蜜桃", Color(0xFFC07A6B)),
+        Palette("oat", "燕麦", Color(0xFFA58A6F))
     )
 
     fun byKey(key: String?): Palette = all.firstOrNull { it.key == key } ?: all[0]

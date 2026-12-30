@@ -144,12 +144,6 @@ fun JieluApp() {
     }
 
     JieluTheme(Palettes.byKey(prefs.palette), dark, prefs.dynamicColor) {
-        CompositionLocalProvider(
-            LocalLoadingColor provides LoadingColors.resolve(
-                prefs.loadingColor,
-                MaterialTheme.colorScheme.primary
-            )
-        ) {
         // Surface 会把 LocalContentColor 设成 onBackground；缺了它，深色模式下
         // 没显式写颜色的文字会退回默认的黑色，直接看不见
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -304,7 +298,7 @@ fun JieluApp() {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "实心多边形 · 慢转，每秒快转一圈并变形\n点按任意处返回",
+                            "圆点绕透明圆轨道旋转 · 带渐隐拖尾\n点按任意处返回",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
@@ -331,7 +325,6 @@ fun JieluApp() {
             autoUpdate?.let { info ->
                 UpdateDialog(info = info, onDismiss = { autoUpdate = null })
             }
-        }
         }
         }
         }
